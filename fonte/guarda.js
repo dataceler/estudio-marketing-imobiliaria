@@ -6,7 +6,7 @@ const dbOp=(modo,f)=>new Promise((ok,er)=>{const r=indexedDB.open('mkt-imob',1);
  r.onsuccess=()=>{const d=r.result,t=d.transaction('k',modo),q=f(t.objectStore('k'));t.oncomplete=()=>{d.close();ok(q&&q.result)};t.onerror=t.onabort=()=>{d.close();er(t.error)}}});
 function blobsDe(o,ac=new Set(),v=new Set()){if(typeof o==='string'){if(o.startsWith('blob:'))ac.add(o)}else if(o&&typeof o==='object'&&!v.has(o)){v.add(o);for(const k in o)blobsDe(o[k],ac,v)}return ac}
 let gPronto=false,gT=0,gErro='';
-async function salva(){if(!gPronto)return;const e={};for(const k in S)if(!FORA.includes(k))e[k]=S[k];e.fer={...S.fer,ocupado:false,ceu:false};e.ia={...S.ia,teste:{},ponte:null,ver:'',quer:''};
+async function salva(){if(!gPronto)return;const e={};for(const k in S)if(!FORA.includes(k))e[k]=S[k];e.fer={...S.fer,ocupado:false,ceu:false};e.ia={...S.ia,teste:{},ponte:null,ver:'',quer:null,medindo:''};
  const vivos=blobsDe(S);for(const u of [...BL.keys()])if(!vivos.has(u))BL.delete(u);const usados=blobsDe(e);
  try{await dbOp('readwrite',s=>s.put({v:GV,quando:Date.now(),estado:e,blobs:[...BL].filter(([u])=>usados.has(u))},GK));gErro=''}catch(x){const antes=gErro;gErro=String(x&&x.message||x);if(!antes)avisa('Não deu para guardar neste aparelho. Pode faltar espaço: baixe o que precisa antes de fechar.')}}
 const agendaSalva=()=>{if(!gPronto)return;clearTimeout(gT);gT=setTimeout(salva,700)};

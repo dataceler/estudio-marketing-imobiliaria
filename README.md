@@ -56,14 +56,31 @@ Em Ajustes, na aba Conexões, cada IA tem a sua página:
 
 - **Conta já aberta no computador.** Se o Claude Code ou o Codex já estiver com a sua conta, a IA
   aparece em "Encontradas neste computador" e um clique em Usar conecta.
-- **Programa que falta.** O botão Baixar roda o instalador oficial, o mesmo comando da página de
-  instalação da Anthropic (`claude.ai/install.sh`) ou da OpenAI (`chatgpt.com/codex/install.sh`).
+- **Programa que falta.** O botão Baixar traz uma cópia do programa oficial, do pacote publicado
+  pela Anthropic (`@anthropic-ai/claude-code`) ou pela OpenAI (`@openai/codex`), para a pasta do
+  estúdio. Nada é instalado no resto do computador. As duas cópias juntas ocupam cerca de 700 MB.
 - **Entrar.** A página de entrada abre no seu navegador, no site de quem fornece a IA. O sistema só
   espera e percebe sozinho quando termina. Dá para cancelar no meio.
-- **IA padrão e modelo.** Com as duas conectadas, você escolhe qual escreve os textos. Pela
+- **Limite usado.** Cada conta mostra um anel com o quanto do limite do plano já foi usado: o de
+  fora é a janela de 5 horas, o de dentro é a semana. Os anéis também ficam na barra lateral.
+- **Várias contas.** "Adicionar conta" abre a entrada de outra conta, que fica numa pasta só dela.
+  Com "Revezar as contas" ligado, quando a conta em uso chega perto do limite o sistema passa para
+  a próxima. Use só contas suas ou da sua empresa, e confira se o seu plano permite.
+- **IA padrão e modelo.** Com as duas IAs conectadas, você escolhe qual escreve os textos. Pela
   assinatura do Claude dá para escolher o modelo.
 
-"Parar de usar" desliga a IA só neste sistema: a sua conta continua aberta no programa oficial.
+Se ficar uma aba de entrada antiga aberta no navegador, conclua sempre na mais recente: a antiga
+não pertence à tentativa atual e a tela fica esperando.
+
+O sistema não lê o arquivo de credenciais de ninguém. A conta, o plano e o limite usado são
+perguntados ao próprio programa oficial. No Claude, o limite só vem junto de uma resposta: por isso
+o botão Atualizar faz um pedido mínimo, que conta no seu plano. O modo do Codex que informa a conta
+e o limite ainda é marcado como experimental pela OpenAI e pode mudar.
+
+"Parar de usar" desliga a IA só neste sistema, e o sistema nunca sai da conta que já estava aberta
+no computador. "Sair", nas contas adicionadas por aqui, sai pelo programa oficial e apaga a pasta
+dela. As contas a mais, a cópia dos programas e a última leitura de limite ficam em
+`~/.estudio-marketing`.
 
 Antes de usar a assinatura, leia os termos de uso do seu plano: cada empresa define o que pode ser
 feito com ele.
@@ -103,6 +120,8 @@ O aplicativo é JavaScript puro, sem dependência e sem etapa de compilação. O
 em Node, também sem dependência.
 
 Os roteiros de teste ficam em `testes/` e usam Playwright em Python com o Chrome instalado.
+O `testes/cr6.py` é o único que usa conta de verdade: abre a página de entrada no seu navegador,
+espera você autorizar, faz um pedido real pela conta nova e sai dela no fim.
 
 ## Licença
 

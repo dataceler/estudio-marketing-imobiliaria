@@ -1,45 +1,96 @@
-// Programa local do Sistema de Marketing Imobiliário.
+// Programa local do Estúdio de marketing da imobiliária.
 // Serve o aplicativo nesta máquina e liga a assinatura da própria pessoa: chama o Claude Code ou o
-// Codex ORIGINAL já instalado, com o login que ela fez no programa oficial. Não lê nem guarda credencial.
+// Codex ORIGINAL, com a entrada que ela fez no programa oficial. Não lê nem guarda credencial:
+// a conta, o plano e o limite usado são perguntados ao próprio programa oficial.
 import http from 'node:http'; import {spawn} from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 const PORTA=+(process.env.PORTA||5191), AQUI=import.meta.dirname, HOSTS=[`127.0.0.1:${PORTA}`,`localhost:${PORTA}`], MAX=12e6;
+// Pasta do estúdio neste computador: as contas a mais (cada uma na sua pasta), a cópia própria dos programas oficiais e a última leitura de limite.
+const DADOS=process.env.MKT_DADOS||path.join(os.homedir(),'.estudio-marketing'), ARQ=path.join(DADOS,'contas.json'), PROGS_DIR=path.join(DADOS,'programas'), PROGS_BIN=path.join(PROGS_DIR,'node_modules','.bin');
 const env=Object.fromEntries(['HOME','PATH','USER','LANG','TMPDIR','SHELL'].filter(k=>process.env[k]).map(k=>[k,process.env[k]])); // sem chave de API: só a assinatura
-env.PATH=[path.join(os.homedir(),'.local','bin'),env.PATH||''].filter(Boolean).join(path.delimiter); // os instaladores oficiais põem o programa aqui
+env.PATH=[PROGS_BIN,path.join(os.homedir(),'.local','bin'),env.PATH||'',path.dirname(process.execPath)].filter(Boolean).join(path.delimiter); // a cópia do estúdio vem primeiro; depois, o que a pessoa instalou
 const vazio=()=>fs.mkdtempSync(path.join(os.tmpdir(),'mkt-'));
-function rodar(cmd,args,{entrada='',cwd=os.homedir(),limite=180000}={}){return new Promise(ok=>{const p=spawn(cmd,args,{env,cwd});let o='',e='';const t=setTimeout(()=>p.kill('SIGTERM'),limite);
+function rodar(cmd,args,{entrada='',cwd=os.homedir(),limite=180000,amb=env}={}){return new Promise(ok=>{const p=spawn(cmd,args,{env:amb,cwd});let o='',e='';const t=setTimeout(()=>p.kill('SIGTERM'),limite);
  p.stdout.on('data',d=>o+=d);p.stderr.on('data',d=>e+=d);p.on('error',x=>{clearTimeout(t);ok({c:-1,o,e:String(x.message)})});p.on('close',c=>{clearTimeout(t);ok({c,o,e})});p.stdin.on('error',()=>{});p.stdin.end(entrada)})}
+
 /* Conexão pela assinatura, no molde de um gerenciador de provedores: o programa oficial é baixado por um clique,
-   a entrada acontece no navegador da pessoa e esta tela só acompanha. Nenhuma senha ou chave passa por aqui. */
-const PROG={claude:'claude',chatgpt:'codex'}, IASOK=['claude','chatgpt'];
-const BAIXA={claude:process.env.MKT_BAIXA_CLAUDE||'curl -fsSL https://claude.ai/install.sh | bash',chatgpt:process.env.MKT_BAIXA_CHATGPT||'curl -fsSL https://chatgpt.com/codex/install.sh | sh'}; // instaladores oficiais, das páginas de instalação de cada um
-const anda={login:null,baixa:{}};   // login: {ia,p,link}; baixa[ia]: {p} enquanto baixa, {erro} se falhou
-let estMem=null,estT=0,verMem=null,verT=0;
+   a entrada acontece no navegador da pessoa e esta tela só acompanha. Nenhuma senha ou chave passa por aqui.
+   Várias contas por IA: a "computador" é a que já está aberta no programa oficial; cada conta a mais ganha a sua
+   pasta de configuração (CLAUDE_CONFIG_DIR ou CODEX_HOME), e é o programa oficial que guarda a entrada lá dentro. */
+const PROG={claude:'claude',chatgpt:'codex'}, IASOK=['claude','chatgpt'], PACOTE={claude:'@anthropic-ai/claude-code',chatgpt:'@openai/codex'}, MAX_CONTAS=9, PERTO=+(process.env.MKT_PERTO||95);   // PERTO: a partir de quantos por cento a conta é poupada no rodízio (o roteiro de teste com conta real baixa esse número)
+const anda={login:null,baixa:{},aviso:{}};   // login: {ia,id,ch,p,link,nova}; baixa[ia]: {p} enquanto baixa, {erro} se falhou
+let reg={claude:[],chatgpt:[],limites:{}};try{const r=JSON.parse(fs.readFileSync(ARQ,'utf8'));for(const k of IASOK)if(Array.isArray(r[k]))reg[k]=r[k].filter(c=>c&&/^c\d{1,4}$/.test(c.id)).map(c=>({id:c.id}));if(r.limites&&typeof r.limites==='object')reg.limites=r.limites}catch{}
+const grava=()=>{try{fs.mkdirSync(DADOS,{recursive:true,mode:0o700});fs.writeFileSync(ARQ,JSON.stringify(reg),{mode:0o600})}catch{}};
+const pasta=(ia,id)=>path.join(DADOS,'contas',ia,id), ids=ia=>['computador',...reg[ia].map(c=>c.id)], idOk=(ia,id)=>ids(ia).includes(id);
+const ambDe=(ia,id)=>id==='computador'?env:{...env,[ia==='claude'?'CLAUDE_CONFIG_DIR':'CODEX_HOME']:pasta(ia,id)};
+const guarda=(ia,id,lim)=>{reg.limites[ia+'/'+id]=lim;grava()}, parada={};   // parada[conta]: até quando ela ficou sem limite
+let verMem=null,verT=0;
 async function versoes(){if(verMem&&Date.now()-verT<60000)return verMem;const [a,b]=await Promise.all([rodar('claude',['--version'],{limite:8000}),rodar('codex',['--version'],{limite:8000})]),v=r=>r.c===0?(/\d+\.\d+\.\d+/.exec(r.o)||[''])[0]:'';verT=Date.now();return verMem={claude:v(a),chatgpt:v(b)}}
-const vivo=e=>Object.fromEntries(IASOK.map(k=>[k,{...e[k],entrando:anda.login?.ia===k,link:anda.login?.ia===k?anda.login.link:null,baixando:!!anda.baixa[k]?.p,erroBaixa:anda.baixa[k]?.erro||null}]));
-async function estado(novo){if(!novo&&estMem&&Date.now()-estT<(anda.login?1500:5000))return vivo(estMem);const [a,b,v]=await Promise.all([rodar('claude',['auth','status','--json'],{limite:15000}),rodar('codex',['login','status'],{limite:15000}),versoes()]);
- let c={};try{c=JSON.parse(a.o)}catch{} const t=b.o+b.e,la=!!c.loggedIn&&c.authMethod==='claude.ai',lb=/using ChatGPT/i.test(t);
- estT=Date.now();estMem={claude:{instalado:a.c!==-1,assinatura:la,plano:c.subscriptionType||null,conta:la&&typeof c.email==='string'?c.email.slice(0,120):null,versao:v.claude},chatgpt:{instalado:b.c!==-1,assinatura:lb,plano:lb?'ChatGPT':null,conta:null,versao:v.chatgpt}};return vivo(estMem)}
-const fimLogin=()=>{const L=anda.login;anda.login=null;estMem=null;if(L)try{L.p.kill('SIGTERM')}catch{}};
+// O Codex tem um modo de conversa por linhas (app-server), ainda marcado como experimental: é por ele que vêm o e-mail, o plano e o limite usado.
+function codexApp(id,passos,limite=15000){return new Promise(ok=>{let p,feito=false;const fim=v=>{if(feito)return;feito=true;clearTimeout(t);try{p.kill('SIGTERM')}catch{}ok(v)},t=setTimeout(()=>fim(null),limite);
+ try{p=spawn('codex',['app-server'],{env:ambDe('chatgpt',id),stdio:['pipe','pipe','ignore']})}catch{return fim(null)}let buf='',n=0;const esp=new Map();p.on('error',()=>fim(null));p.on('close',()=>fim(null));p.stdin.on('error',()=>{});
+ p.stdout.on('data',d=>{buf+=d;let i;while((i=buf.indexOf('\n'))>=0){let m=null;try{m=JSON.parse(buf.slice(0,i))}catch{}buf=buf.slice(i+1);if(m&&m.id!=null&&esp.has(m.id)){esp.get(m.id)(m);esp.delete(m.id)}}});
+ const pede=(method,params)=>new Promise(r=>{const i=++n;esp.set(i,m=>r(m.error?null:m.result));p.stdin.write(JSON.stringify({jsonrpc:'2.0',id:i,method,params})+'\n')});
+ (async()=>{if(!await pede('initialize',{clientInfo:{name:'estudio-marketing',title:'Estúdio de marketing',version:'1.0.0'}}))return fim(null);p.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'initialized'})+'\n');fim(await passos(pede))})().catch(()=>fim(null))})}
+const janela=(pct,volta)=>typeof pct==='number'&&isFinite(pct)?{pct:Math.max(0,Math.min(100,Math.round(pct))),volta:(+volta||0)*1000}:null;
+const codexInfo=id=>codexApp(id,async pede=>{const a=await pede('account/read',{refreshToken:false}),c=a?.account,r=c?.type==='chatgpt'?await pede('account/rateLimits/read'):null,L=r?.rateLimits;
+ return {conta:c?.type==='chatgpt'&&typeof c.email==='string'?c.email.slice(0,120):null,plano:c?.type==='chatgpt'&&typeof c.planType==='string'?c.planType.slice(0,40):null,limite:L?{curto:janela(L.primary?.usedPercent,L.primary?.resetsAt),semana:janela(L.secondary?.usedPercent,L.secondary?.resetsAt),cheio:!!L.rateLimitReachedType,visto:Date.now()}:null}});
+// O Claude Code avisa o limite a cada pedido, num evento do fluxo de saída.
+const limClaude=i=>{const u=i.unifiedWindows||{},f=w=>w?janela(w.utilization*100,w.resetsAt):null;return {curto:f(u.five_hour)||(i.rateLimitType==='five_hour'&&typeof i.utilization==='number'?janela(i.utilization*100,i.resetsAt):null),semana:f(u.seven_day),cheio:i.status==='rejected',visto:Date.now()}};
+function fluxoClaude(o,id){let j=null,lim=null;for(const l of o.split('\n')){try{const x=JSON.parse(l);if(x.type==='result')j=x;else if(x.type==='rate_limit_event'&&x.rate_limit_info)lim=x.rate_limit_info}catch{}}if(lim)guarda('claude',id,limClaude(lim));return {j,lim}}
+const infoMem=new Map();   // conta -> {t,v}: o que o programa oficial disse dela
+async function infoConta(ia,id,fresco){const ch=ia+'/'+id,m=infoMem.get(ch),ent=anda.login?.ch===ch&&!anda.login.fim,ttl=ent?1500:ia==='claude'?5000:30000;if(!fresco&&m&&Date.now()-m.t<ttl)return m.v;const amb=ambDe(ia,id);let v;
+ if(ia==='claude'){const a=await rodar('claude',['auth','status','--json'],{limite:15000,amb});let c={};try{c=JSON.parse(a.o)}catch{}const l=!!c.loggedIn&&c.authMethod==='claude.ai';v={instalado:a.c!==-1,logada:l,conta:l&&typeof c.email==='string'?c.email.slice(0,120):null,plano:l&&typeof c.subscriptionType==='string'?c.subscriptionType.slice(0,40):null}}
+ else{const a=await rodar('codex',['login','status'],{limite:15000,amb}),l=/using ChatGPT/i.test(a.o+a.e);v={instalado:a.c!==-1,logada:l,conta:null,plano:null};if(l&&!ent){const i=await codexInfo(id);if(i){v.conta=i.conta;v.plano=i.plano;if(i.limite)guarda(ia,id,i.limite)}}}
+ infoMem.set(ch,{t:Date.now(),v});return v}
+async function estado(fresco){const [v,...R]=await Promise.all([versoes(),...IASOK.map(ia=>Promise.all(ids(ia).map(id=>infoConta(ia,id,fresco))))]),o={};
+ IASOK.forEach((ia,n)=>{const vs=R[n],cs=ids(ia).map((id,k)=>{const ch=ia+'/'+id,x=vs[k];return {id,conta:x.conta,plano:x.plano,logada:x.logada,entrando:anda.login?.ch===ch,limite:x.logada?reg.limites[ch]||null:null,parada:parada[ch]>Date.now()?parada[ch]:null}}).filter(c=>c.logada||c.entrando||c.id!=='computador'),pri=cs.find(c=>c.logada),av=anda.aviso[ia]||null;delete anda.aviso[ia];
+  o[ia]={instalado:vs[0].instalado,versao:v[ia],origem:fs.existsSync(path.join(PROGS_BIN,PROG[ia]))?'estudio':'computador',contas:cs,assinatura:!!pri,plano:pri?.plano||null,conta:pri?.conta||null,entrando:anda.login?.ia===ia,link:anda.login?.ia===ia?anda.login.link:null,baixando:!!anda.baixa[ia]?.p,erroBaixa:anda.baixa[ia]?.erro||null,aviso:av}});return o}
+const tira=(ia,id)=>{reg[ia]=reg[ia].filter(c=>c.id!==id);delete reg.limites[ia+'/'+id];delete parada[ia+'/'+id];grava();infoMem.delete(ia+'/'+id);try{fs.rmSync(pasta(ia,id),{recursive:true,force:true})}catch{}};
+async function sai(ia,id){if(id==='computador')return;await rodar(PROG[ia],ia==='claude'?['auth','logout']:['logout'],{limite:15000,amb:ambDe(ia,id)});tira(ia,id)}   // a conta deste computador é da pessoa: o estúdio nunca sai dela
+const fimLogin=()=>{const L=anda.login;if(!L)return;anda.login=null;infoMem.delete(L.ch);try{L.p.kill('SIGTERM')}catch{}if(L.nova)tira(L.ia,L.id)};
 const LINK=/https:\/\/(?:claude\.ai|claude\.com|platform\.claude\.com|auth\.openai\.com|chatgpt\.com)\/[^\s"'<>\x1b]+/;
-function entrar(ia){fimLogin();const p=spawn(PROG[ia],ia==='claude'?['auth','login','--claudeai']:['login'],{env,stdio:['ignore','pipe','pipe']}),L=anda.login={ia,p,link:null};
+// MKT_ACEITA_REPETIDA só existe para o roteiro de teste com conta real (testes/cr6.py), que entra duas vezes com a mesma conta.
+async function confere(L){const v=await infoConta(L.ia,L.id,true);if(L.id==='computador')return;if(!v.logada){if(L.nova)tira(L.ia,L.id);return}
+ if(v.conta&&!process.env.MKT_ACEITA_REPETIDA)for(const o of ids(L.ia))if(o!==L.id){const x=await infoConta(L.ia,o);if(x.logada&&x.conta===v.conta){await sai(L.ia,L.id);anda.aviso[L.ia]='Essa conta já estava na lista. Para adicionar outra, saia dela no navegador e entre com a outra.';return}}}
+function entrar(ia,id,{nova=false,email=''}={}){fimLogin();const ch=ia+'/'+id;if(id!=='computador')fs.mkdirSync(pasta(ia,id),{recursive:true,mode:0o700});infoMem.delete(ch);
+ const p=spawn(PROG[ia],ia==='claude'?['auth','login','--claudeai',...(email?['--email',email]:[])]:['login'],{env:ambDe(ia,id),stdio:['ignore','pipe','pipe']}),L=anda.login={ia,id,ch,p,link:null,nova};
  const le=d=>{const m=LINK.exec(String(d));if(m&&!L.link&&/redirect_uri=http%3A%2F%2F(?:localhost|127\.0\.0\.1)/i.test(m[0]))L.link=m[0]}; // só o endereço que volta sozinho para este computador
- p.stdout.on('data',le);p.stderr.on('data',le);const fim=()=>{if(anda.login===L){anda.login=null;estMem=null}};p.on('error',fim);p.on('close',fim);setTimeout(()=>{if(anda.login===L)fimLogin()},300000).unref()}
-function baixar(ia){if(anda.baixa[ia]?.p)return;const p=spawn('/bin/sh',['-c',BAIXA[ia]],{env,cwd:os.homedir(),stdio:'ignore'});anda.baixa[ia]={p};const t=setTimeout(()=>{try{p.kill('SIGTERM')}catch{}},600000);t.unref();
- const fim=async()=>{clearTimeout(t);verMem=estMem=null;anda.baixa[ia]={};const e=await estado(true);if(!e[ia].instalado)anda.baixa[ia]={erro:'Não deu para baixar o programa. Confira a internet e tente de novo.'}};p.on('error',fim);p.on('close',fim)}
+ p.stdout.on('data',le);p.stderr.on('data',le);const fim=async()=>{if(anda.login!==L||L.fim)return;L.fim=true;infoMem.delete(ch);await confere(L).catch(()=>{});if(anda.login===L)anda.login=null};p.on('error',fim);p.on('close',fim);setTimeout(()=>{if(anda.login!==L||L.fim)return;L.fim=true;try{p.kill('SIGTERM')}catch{}infoMem.delete(ch);confere(L).catch(()=>{}).then(()=>{if(anda.login===L)anda.login=null})},300000).unref()}   // enquanto confere a conta, a tela ainda mostra a entrada em andamento; no fim do prazo, a conta que entrou fica
+// Baixar: cópia própria do programa oficial, do pacote publicado pela Anthropic ou pela OpenAI, dentro da pasta do estúdio. Nada é instalado no resto do computador.
+function baixar(ia){if(anda.baixa[ia]?.p)return;const proprio=process.env['MKT_BAIXA_'+ia.toUpperCase()];let p;try{fs.mkdirSync(PROGS_DIR,{recursive:true,mode:0o700});p=proprio?spawn('/bin/sh',['-c',proprio],{env,cwd:os.homedir(),stdio:'ignore'}):spawn('npm',['install','--prefix',PROGS_DIR,'--no-fund','--no-audit','--loglevel=error',PACOTE[ia]],{env,cwd:PROGS_DIR,stdio:'ignore'})}catch{anda.baixa[ia]={erro:'Não deu para baixar o programa. Confira a internet e tente de novo.'};return}
+ anda.baixa[ia]={p};const t=setTimeout(()=>{try{p.kill('SIGTERM')}catch{}},600000);t.unref();let feito=false;
+ const fim=async()=>{if(feito)return;feito=true;clearTimeout(t);verMem=null;infoMem.clear();anda.baixa[ia]={};const e=await estado(true);if(!e[ia].instalado)anda.baixa[ia]={erro:'Não deu para baixar o programa. Confira a internet e tente de novo.'}};p.on('error',fim);p.on('close',fim)}
 // grava as imagens (data URI JPEG ou PNG) na pasta temporária e devolve os nomes
 const lidas=L=>(Array.isArray(L)?L:[]).slice(0,12).map(u=>{const m=typeof u==='string'&&/^data:image\/(jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(u);if(!m)throw Error('Imagem inválida.');return {tipo:m[1],dado:m[2]}});
 function imagens(cwd,L){return lidas(L).map((x,k)=>{const n=`foto-${k+1}.${x.tipo==='png'?'png':'jpg'}`;fs.writeFileSync(path.join(cwd,n),Buffer.from(x.dado,'base64'));return n})}
 // O Claude Code roda sem nenhuma ferramenta: as fotos vão dentro do pedido, então ele não lê arquivo da máquina.
-const MODELOS_PLANO=['opus','sonnet','haiku'];
-async function claude({sistema,texto,esquema,imgs,modelo}){const cwd=vazio();try{const L=lidas(imgs),msg={type:'user',message:{role:'user',content:[...L.map(x=>({type:'image',source:{type:'base64',media_type:'image/'+x.tipo,data:x.dado}})),{type:'text',text:texto}]}};
- const r=await rodar('claude',['-p','--input-format','stream-json','--output-format','stream-json','--verbose','--json-schema',JSON.stringify(esquema),'--system-prompt',sistema,'--model',MODELOS_PLANO.includes(modelo)?modelo:'sonnet','--tools','','--setting-sources','','--strict-mcp-config','--disable-slash-commands','--no-session-persistence'],{entrada:JSON.stringify(msg)+'\n',cwd});
- let j=null;for(const l of r.o.split('\n')){try{const x=JSON.parse(l);if(x.type==='result')j=x}catch{}} if(!j)throw Error((r.e||r.o||'sem resposta').slice(0,300));if(j.is_error)throw Error(String(j.result).slice(0,300));
+const MODELOS_PLANO=['opus','sonnet','haiku'], SEM_LIMITE=/usage limit|rate limit|limit reached|out of (?:extra )?usage|hit your limit/i;
+const semLimite=(msg,volta)=>{const e=Error(msg);e.limite=true;e.volta=volta||0;return e};
+const BASE_CLAUDE=['--output-format','stream-json','--verbose','--tools','','--setting-sources','','--strict-mcp-config','--disable-slash-commands','--no-session-persistence'];
+async function claude({sistema,texto,esquema,imgs,modelo},id){const cwd=vazio();try{const L=lidas(imgs),msg={type:'user',message:{role:'user',content:[...L.map(x=>({type:'image',source:{type:'base64',media_type:'image/'+x.tipo,data:x.dado}})),{type:'text',text:texto}]}};
+ const r=await rodar('claude',['-p','--input-format','stream-json',...BASE_CLAUDE,'--json-schema',JSON.stringify(esquema),'--system-prompt',sistema,'--model',MODELOS_PLANO.includes(modelo)?modelo:'sonnet'],{entrada:JSON.stringify(msg)+'\n',cwd,amb:ambDe('claude',id)});
+ const {j,lim}=fluxoClaude(r.o,id);if(!j)throw Error((r.e||r.o||'sem resposta').slice(0,300));
+ if(j.is_error){if(lim?.status==='rejected'||SEM_LIMITE.test(String(j.result)))throw semLimite('Esta conta do Claude chegou no limite do plano.',(lim?.resetsAt||0)*1000);throw Error(String(j.result).slice(0,300))}
  return {saida:j.structured_output??JSON.parse(j.result),modelo:Object.keys(j.modelUsage||{}).join(', ')}}finally{fs.rmSync(cwd,{recursive:true,force:true})}}
-async function chatgpt({sistema,texto,esquema,imgs}){const cwd=vazio();try{const nomes=imagens(cwd,imgs);fs.writeFileSync(path.join(cwd,'e.json'),JSON.stringify(esquema));const s=path.join(cwd,'s.json');
- const r=await rodar('codex',['exec','--skip-git-repo-check','--ephemeral','--ignore-user-config','-s','read-only',...nomes.flatMap(n=>['-i',path.join(cwd,n)]),'--output-schema',path.join(cwd,'e.json'),'-o',s,'-'],{entrada:`${sistema}\n\nResponda sem usar ferramentas.\n\n${texto}`,cwd});
- if(!fs.existsSync(s))throw Error((r.e||r.o).slice(-300));return {saida:JSON.parse(fs.readFileSync(s,'utf8')),modelo:(r.e.match(/^model: (.+)$/m)||[])[1]||'padrão do Codex'}}finally{fs.rmSync(cwd,{recursive:true,force:true})}}
+async function chatgpt({sistema,texto,esquema,imgs},id){const cwd=vazio(),ch='chatgpt/'+id;try{const nomes=imagens(cwd,imgs);fs.writeFileSync(path.join(cwd,'e.json'),JSON.stringify(esquema));const s=path.join(cwd,'s.json');
+ const r=await rodar('codex',['exec','--skip-git-repo-check','--ephemeral','--ignore-user-config','-s','read-only',...nomes.flatMap(n=>['-i',path.join(cwd,n)]),'--output-schema',path.join(cwd,'e.json'),'-o',s,'-'],{entrada:`${sistema}\n\nResponda sem usar ferramentas.\n\n${texto}`,cwd,amb:ambDe('chatgpt',id)});
+ if(!fs.existsSync(s)){const t=r.e||r.o;await infoConta('chatgpt',id,true);const L=reg.limites[ch];if(L?.cheio||SEM_LIMITE.test(t))throw semLimite('Esta conta do ChatGPT chegou no limite do plano.',L?.curto?.pct>=PERTO?L.curto.volta:L?.semana?.pct>=PERTO?L.semana.volta:0);throw Error(t.slice(-300))}
+ infoConta('chatgpt',id,true).catch(()=>{});   // relê o limite depois do pedido, sem segurar a resposta
+ return {saida:JSON.parse(fs.readFileSync(s,'utf8')),modelo:(r.e.match(/^model: (.+)$/m)||[])[1]||'padrão do Codex'}}finally{fs.rmSync(cwd,{recursive:true,force:true})}}
+// Mede o limite agora. No ChatGPT é uma pergunta ao programa; no Claude é um pedido mínimo, porque ele só informa o limite junto de uma resposta.
+async function medir(ia,id){const ch=ia+'/'+id;if(ia==='chatgpt'){await infoConta(ia,id,true);return reg.limites[ch]||null}
+ const cwd=vazio();try{const r=await rodar('claude',['-p',...BASE_CLAUDE,'--model','haiku','Responda só: ok'],{cwd,limite:60000,amb:ambDe(ia,id)});fluxoClaude(r.o,id);return reg.limites[ch]||null}finally{fs.rmSync(cwd,{recursive:true,force:true})}}
+// Rodízio: com "revezar" ligado, usa a conta escolhida até ela chegar perto do limite; depois a próxima livre; se todas estão no limite, a que volta primeiro.
+function ordem(ia,pref,revezar,contas){const p=contas.find(c=>c.id===pref)||contas[0];if(!p)return [];if(!revezar)return [p];
+ const livre=c=>!(parada[ia+'/'+c.id]>Date.now())&&!c.limite?.cheio&&Math.max(c.limite?.curto?.pct||0,c.limite?.semana?.pct||0)<PERTO,volta=c=>parada[ia+'/'+c.id]||(c.limite?.semana?.pct>=PERTO?c.limite.semana.volta:c.limite?.curto?.volta)||0,resto=contas.filter(c=>c!==p);
+ return [...(livre(p)?[p]:[]),...resto.filter(livre),...[p,...resto].filter(c=>!livre(c)).sort((a,b)=>volta(a)-volta(b))]}
+async function pedeIA(ia,b){const cs=(await estado())[ia].contas.filter(c=>c.logada);if(!cs.length){const e=Error('Conecte a sua assinatura primeiro.');e.st=409;throw e}
+ const pref=(cs.find(c=>c.id===b.conta)||cs[0]).id,fila=ordem(ia,pref,!!b.revezar,cs);let ult;
+ for(const c of fila){try{const r=await(ia==='claude'?claude:chatgpt)({sistema:b.sistema,texto:b.texto,esquema:b.esquema,imgs:b.imagens,modelo:b.modelo},c.id);delete parada[ia+'/'+c.id];return {...r,plano:c.plano,conta:c.id,contaNome:c.conta,trocou:c.id!==pref,limite:reg.limites[ia+'/'+c.id]||null}}
+  catch(x){ult=x;if(!x.limite)throw x;parada[ia+'/'+c.id]=x.volta>Date.now()?x.volta:Date.now()+9e5}}
+ if(ult.limite){const v=Math.min(...fila.map(c=>parada[ia+'/'+c.id]||Infinity));ult=Error((fila.length>1?'Todas as contas chegaram no limite do plano.':ult.message)+(isFinite(v)?` Volta às ${new Date(v).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}.`:''));ult.st=429}throw ult}
 const PEDIDOS={ceu:'Edite a foto anexada (foto-1, nesta pasta): troque apenas o céu por um céu azul limpo de dia claro. Não altere o imóvel, as árvores, os móveis, as pessoas nem o enquadramento, e não acrescente nem tire nenhum objeto. Use a sua ferramenta de edição de imagem. Salve o resultado como saida.png nesta pasta. Se você não tiver ferramenta de imagem, responda apenas: SEM FERRAMENTA DE IMAGEM. Não use Python nem filtros de cor para simular.'};
-async function imagem({pedido,img}){const cwd=vazio();try{imagens(cwd,[img]);const r=await rodar('codex',['exec','--skip-git-repo-check','--ephemeral','--ignore-user-config','-s','workspace-write','-i',path.join(cwd,fs.readdirSync(cwd)[0]),'-'],{entrada:PEDIDOS[pedido],cwd,limite:280000});
+async function imagem({pedido,img},id){const cwd=vazio();try{imagens(cwd,[img]);const r=await rodar('codex',['exec','--skip-git-repo-check','--ephemeral','--ignore-user-config','-s','workspace-write','-i',path.join(cwd,fs.readdirSync(cwd)[0]),'-'],{entrada:PEDIDOS[pedido],cwd,limite:280000,amb:ambDe('chatgpt',id)});
  const s=path.join(cwd,'saida.png');if(!fs.existsSync(s))throw Error(/SEM FERRAMENTA/.test(r.o)?'O seu ChatGPT não tem edição de imagem por aqui.':(r.e||r.o).slice(-200));return 'data:image/png;base64,'+fs.readFileSync(s).toString('base64')}finally{fs.rmSync(cwd,{recursive:true,force:true})}}
 /* ---------- Instagram: publica na conta da própria pessoa, com a chave que ela gerou no painel da Meta ----------
    A chave chega do navegador a cada pedido, é usada na hora e esquecida: não vai para disco, para log nem para endereço (segue no cabeçalho).
@@ -157,7 +208,7 @@ function mp4Comum(B){
  const ftyp=cx('ftyp',Buffer.from('isom\0\0\x02\0isomiso2avc1mp41','latin1')),tam=ordem.reduce((a,b)=>a+b.ate-b.de,0);
  monta(0);const moovN=monta(ftyp.length+monta(0).length+8),mdat=Buffer.alloc(8);mdat.writeUInt32BE(tam+8,0);mdat.write('mdat',4,'latin1');
  return Buffer.concat([ftyp,moovN,mdat,...ordem.map(b=>B.subarray(b.de,b.ate))])}
-let ocupado=false;
+let ocupado=false,medindo=false;
 const SEG={'x-content-type-options':'nosniff','x-frame-options':'DENY','referrer-policy':'no-referrer','content-security-policy':"default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self' data: blob: https://api.anthropic.com https://api.openai.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"};
 const sv=http.createServer(async(q,s)=>{const j=(c,o)=>{s.writeHead(c,{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...SEG});s.end(JSON.stringify(o))};
  if(!HOSTS.includes(q.headers.host))return j(403,{erro:'Só responde nesta máquina.'});
@@ -166,18 +217,23 @@ const sv=http.createServer(async(q,s)=>{const j=(c,o)=>{s.writeHead(c,{'content-
  if(q.method!=='POST'||!HOSTS.some(h=>q.headers.origin===`http://${h}`)||!/^application\/json/.test(q.headers['content-type']||''))return j(403,{erro:'Pedido recusado.'});
  if(q.url.startsWith('/instagram/'))return instagram(q,j);
  q.setEncoding('utf8');let b='';for await(const d of q){b+=d;if(b.length>MAX)return j(413,{erro:'Pedido grande demais.'})} try{b=JSON.parse(b)}catch{return j(400,{erro:'Pedido inválido.'})}
- if(!['claude','chatgpt'].includes(b.ia))return j(400,{erro:'IA desconhecida.'});
- if(q.url==='/conectar'){entrar(b.ia);return j(200,{ok:true})}
+ if(!IASOK.includes(b.ia))return j(400,{erro:'IA desconhecida.'});
+ const conta=b.conta===undefined?'computador':b.conta,ch=b.ia+'/'+conta;
  if(q.url==='/conectar/cancela'){fimLogin();return j(200,{ok:true})}
  if(q.url==='/baixar'){baixar(b.ia);return j(200,{ok:true})}
+ if(q.url==='/conta/nova'){if(reg[b.ia].length>=MAX_CONTAS)return j(400,{erro:'Chegou ao máximo de contas desta IA.'});const em=typeof b.email==='string'&&/^[A-Za-z0-9._%+][A-Za-z0-9._%+-]{0,63}@[A-Za-z0-9.-]{1,120}$/.test(b.email)?b.email:'',id='c'+(Math.max(1,...reg[b.ia].map(c=>+c.id.slice(1)))+1);
+  reg[b.ia].push({id});grava();try{entrar(b.ia,id,{nova:true,email:em})}catch{tira(b.ia,id);return j(502,{erro:'Não deu para abrir a entrada.'})}return j(200,{ok:true,id})}
+ if(['/conectar','/conta/sai','/limite'].includes(q.url)&&(typeof conta!=='string'||!idOk(b.ia,conta)))return j(400,{erro:'Conta desconhecida.'});   // em /ia e /imagem a conta é só a preferida
+ if(q.url==='/conectar'){try{entrar(b.ia,conta)}catch{return j(502,{erro:'Não deu para abrir a entrada.'})}return j(200,{ok:true})}
+ if(q.url==='/conta/sai'){if(conta==='computador')return j(400,{erro:'O estúdio não sai da conta deste computador.'});if(anda.login?.ch===ch)fimLogin();else await sai(b.ia,conta);return j(200,{ok:true})}
+ if(q.url==='/limite'){if(medindo||ocupado)return j(200,{limite:reg.limites[ch]||null});medindo=true;try{return j(200,{limite:await medir(b.ia,conta)})}catch{return j(200,{limite:reg.limites[ch]||null})}finally{medindo=false}}   // medir não segura um pedido de verdade: todo pedido já traz o limite
  if(q.url==='/imagem'){if(b.ia!=='chatgpt'||typeof b.pedido!=='string'||!Object.hasOwn(PEDIDOS,b.pedido)||typeof b.imagem!=='string')return j(400,{erro:'Pedido inválido.'});if(ocupado)return j(429,{erro:'Já tem um pedido em andamento. Espere terminar.'});
-  ocupado=true;const t=Date.now();try{const e=await estado(true);if(!e.chatgpt.assinatura)return j(409,{erro:'Conecte a sua assinatura primeiro.'});j(200,{imagem:await imagem({pedido:b.pedido,img:b.imagem}),segundos:Math.round((Date.now()-t)/100)/10})}catch(x){j(502,{erro:'A IA não devolveu a foto: '+x.message})}finally{ocupado=false}return}
+  ocupado=true;const t=Date.now();try{const cs=(await estado()).chatgpt.contas.filter(c=>c.logada),c=ordem('chatgpt',conta,!!b.revezar,cs)[0];if(!c)return j(409,{erro:'Conecte a sua assinatura primeiro.'});j(200,{imagem:await imagem({pedido:b.pedido,img:b.imagem},c.id),segundos:Math.round((Date.now()-t)/100)/10})}catch(x){j(502,{erro:'A IA não devolveu a foto: '+x.message})}finally{ocupado=false}return}
  if(q.url!=='/ia')return j(404,{erro:'Não existe.'});
  if(typeof b.sistema!=='string'||typeof b.texto!=='string'||!b.esquema||typeof b.esquema!=='object')return j(400,{erro:'Pedido incompleto.'});
  if(ocupado)return j(429,{erro:'Já tem um pedido em andamento. Espere terminar.'});
- ocupado=true;const t=Date.now();try{const e=await estado(true);if(!e[b.ia].assinatura)return j(409,{erro:'Conecte a sua assinatura primeiro.'});
-  const r=await(b.ia==='claude'?claude:chatgpt)({sistema:b.sistema,texto:b.texto,esquema:b.esquema,imgs:b.imagens,modelo:b.modelo});j(200,{...r,plano:e[b.ia].plano,segundos:Math.round((Date.now()-t)/100)/10})}
- catch(x){j(502,{erro:'A IA não respondeu: '+x.message})}finally{ocupado=false}
+ ocupado=true;const t=Date.now();try{j(200,{...await pedeIA(b.ia,b),segundos:Math.round((Date.now()-t)/100)/10})}
+ catch(x){j(x.st||502,{erro:x.st?x.message:'A IA não respondeu: '+x.message})}finally{ocupado=false}
 });
 sv.on('error',e=>{console.error(e.code==='EADDRINUSE'?`O sistema já está aberto. Abra http://127.0.0.1:${PORTA} no navegador.`:'Não deu para abrir o sistema: '+e.message);process.exit(1)});
-sv.listen(PORTA,'127.0.0.1',()=>console.log(`Sistema de Marketing Imobiliário aberto em http://127.0.0.1:${PORTA}`));
+sv.listen(PORTA,'127.0.0.1',()=>console.log(`Estúdio de marketing aberto em http://127.0.0.1:${PORTA}`));
