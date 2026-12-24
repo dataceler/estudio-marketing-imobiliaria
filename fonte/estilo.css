@@ -195,7 +195,7 @@ dialog .aviso{z-index:60}
 .pe-l{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:0 4px}.pe-l .lk{min-height:44px;display:inline-flex;align-items:center;color:var(--texto-2);font-size:13px}
 @media(min-width:861px){.lateral .casa{padding-bottom:8px}.grp{margin:6px 0 0}}
 .arte .fm{position:absolute;inset:auto 0 0 0;padding:10cqw 5cqw 7cqw;display:flex;gap:3cqw;align-items:center;justify-content:center;background:linear-gradient(transparent,rgba(0,0,0,.72));color:#fff;font-size:4.6cqw;text-align:center}.arte .fm .gira{border-color:rgba(255,255,255,.35);border-top-color:#fff;flex:none}.arte .fm .lk{color:#fff}
-.iaf{display:flex;gap:16px;align-items:center;justify-content:space-between;margin-top:16px;padding:14px;border-radius:16px;background:var(--sup-2);box-shadow:inset 0 0 0 1px var(--sep)}.iaf>div{display:grid;gap:4px}.iaf b{font-weight:600}.iaf .bt{flex:none}@media(max-width:860px){.iaf{flex-direction:column;align-items:stretch}}
+.iaf{margin-top:16px;padding:4px 14px;border-radius:16px;background:var(--sup-2);box-shadow:inset 0 0 0 1px var(--sep)}.iaf-t,.iaf-l{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:12px 0}.iaf-l{border-top:1px solid var(--sep)}.iaf b{font-weight:600}.iaf .bt,.iaf .est{flex:none}@media(max-width:860px){.iaf-t,.iaf-l{flex-direction:column;align-items:stretch}}
 .pe-l{flex-wrap:nowrap;gap:10px}.pe-l .lk{white-space:nowrap}
 .bt[aria-busy=true]{opacity:.6;pointer-events:none}
 .grp{color:var(--texto-2)}@media(min-width:861px){.criar+.acao{display:none}}.sug button{min-height:44px}

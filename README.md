@@ -17,7 +17,7 @@ de ninguém no meio: os imóveis, as fotos e as peças ficam guardados só no ap
 | Vídeo das fotos | Vídeo vertical de 15 ou 30 segundos, com a câmera passando de um ambiente ao outro |
 | Post e story | Arte pronta para o Instagram, em PNG |
 | Texto de anúncio | Título e descrição para o portal, sem telefone no texto |
-| Tratar fotos | Luz e cor acertadas em um toque, com antes e depois |
+| Tratar fotos | Luz e cor acertadas em um toque, com antes e depois. Com o ChatGPT conectado: luz de fotógrafo, céu azul, tirar a bagunça e mobiliar ambiente vazio |
 | Marca d'água | Todas as fotos com a marca da imobiliária, para rede social e WhatsApp |
 | Para revisar e Material | Uma pessoa cria, outra aprova, e tudo o que foi aprovado fica pronto para baixar |
 
@@ -82,6 +82,11 @@ no computador. "Sair", nas contas adicionadas por aqui, sai pelo programa oficia
 dela. As contas a mais, a cópia dos programas e a última leitura de limite ficam em
 `~/.estudio-marketing`.
 
+Tudo que cria ou altera imagem vai sempre pelo ChatGPT, mesmo quando a IA padrão é o Claude,
+porque é o ChatGPT que edita imagem. Cada melhoria de foto leva de um a três minutos, conta no
+limite do plano (ou é cobrada na conta da OpenAI, se a conexão for por chave) e guarda a foto
+original.
+
 Antes de usar a assinatura, leia os termos de uso do seu plano: cada empresa define o que pode ser
 feito com ele.
 
@@ -109,8 +114,9 @@ não protege os dados de quem tem acesso ao computador.
   você tem direito de usar. O sistema não traz música.
 - **Portais.** Os grandes portais não aceitam logotipo nem contato na foto. Use a foto com marca em
   rede social e WhatsApp, e mande a foto limpa para o portal.
-- **Foto alterada por IA.** A troca de céu sai identificada na peça. Não mande foto alterada para
-  portal.
+- **Foto alterada por IA.** A foto melhorada por IA sai identificada na peça ("Céu alterado por IA",
+  "Foto alterada por IA", "Ambiente decorado digitalmente"). Não mande foto alterada para portal.
+  Ambiente mobiliado por IA é ilustração: avise no anúncio que o imóvel está vazio.
 - **Onde foi testado.** Chrome no macOS. Safari, Firefox, Windows, Android e iPhone ainda não.
 
 ## Para quem vai mexer no código

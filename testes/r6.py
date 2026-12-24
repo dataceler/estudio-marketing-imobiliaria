@@ -36,7 +36,7 @@ with sync_playwright() as p:
     J("location.hash='imovel/6'"); w(); n0=J("im(6).fotos.length"); J("document.querySelector('#arqs').dataset.p=6"); g.set_input_files("#arqs",[O+"doc.pdf"]); w(800)
     ok("2 na ficha o arquivo ruim não entra",J("im(6).fotos.length")==n0 and "doc.pdf" in J("document.querySelector('#aviso').innerText"),J("document.querySelector('#aviso').innerText"))
     # 3 céu
-    J("Object.assign(S.fer,{org:'im',im:1,n:0});location.hash='fotos'"); w(500); ok("3 céu não aparece em foto de sala",J("!document.querySelector('.iaf')"),J("ferFs()[0].amb"))
+    J("Object.assign(S.fer,{org:'im',im:1,n:0});location.hash='fotos'"); w(500); ok("3 céu não aparece em foto de sala",J("!!document.querySelector('.iaf')&&!document.querySelector('[data-a=ferCeuFaz]')"),J("ferFs()[0].amb"))
     J("S.fer.n=4;render()"); w(400); ok("3 céu aparece na fachada",J("!!document.querySelector('.iaf')"),J("ferFs()[4].amb"))
     J("LS.poe('chave.chatgpt','sk-x-0000');liga('chatgpt','chave');render()"); w(); ok("3 por chave avisa a cobrança",'cobrada na sua conta da OpenAI' in J("document.querySelector('.iaf').innerText"))
     forma["wh"]=(1024,1536); g.click("[data-a=ferCeuFaz]"); g.wait_for_function("!S.fer.ceu",timeout=15000); w()

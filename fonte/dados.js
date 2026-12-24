@@ -136,7 +136,7 @@ function arte(p,o={}){const f=p.f,m=o.marca||S.marca,a=o.marca?o.marca:ass(p.que
  if(p.fmt==='texto')return `<div class="arte txt" ${st}><div class="cx1"><div class="tt">${esc(p.titulo)}</div><p>${esc(p.texto)}</p></div></div>`;
  if(p.fmt==='video'&&o.toca&&!o.andando&&typeof filmeArte==='function'){const h=filmeArte(p,st);if(h)return h}
 
- const img=(x,c='f')=>x?`<img class="${c}" src="${esc(srcDe(x))}" alt="${esc(x.amb)}">`:'',avis=x=>x&&x.ia?'<div class="dig">Ambiente decorado digitalmente</div>':x&&x.c?'<div class="dig">Céu alterado por IA</div>':'',lg=m.logo?`<img class="lg" src="${esc(m.logo)}" alt="">`:'';
+ const img=(x,c='f')=>x?`<img class="${c}" src="${esc(srcDe(x))}" alt="${esc(x.amb)}">`:'',avis=x=>{const ci=x?(x.ci||(x.c?['ceu']:[])):[],t=x&&(x.ia||ci.includes('mobilia'))?'Ambiente decorado digitalmente':ci.includes('arruma')?'Foto alterada por IA':ci.includes('ceu')?'Céu alterado por IA':ci.length?'Foto tratada por IA':'';return t?`<div class="dig">${t}</div>`:''},lg=m.logo?`<img class="lg" src="${esc(m.logo)}" alt="">`:'';
  const pe=`${a!==m?`<div class="cr c2"><span>${esc(a.nome)}</span><span>${esc(a.creci)}</span></div>`:''}<div class="cr"><span>${esc(m.nome)}</span><span>${esc(m.creci)}</span></div>`;
  if(p.fmt==='carrossel'&&o.s>0){ if(o.s>=n)return `<div class="arte fim${fn}" ${st}><div class="cx1"><div class="lc">${esc(f.bairro)}</div><div class="tt">${off?esc(selo(p)):esc(preco(f))}</div><div class="lc">${esc(fatos(f).join(' · '))}</div><div class="pc" style="margin-top:6cqw;font-size:5.4cqw">WhatsApp ${esc(a.fone)}</div>${pe}</div></div>`;
   const x=g(o.s);return `<div class="arte" ${st}>${img(x)}<div class="som"></div>${/^Foto \d+$/.test(x.amb)?'':`<div class="amb">${esc(x.amb)}</div>`}${avis(x)}</div>`}
