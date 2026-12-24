@@ -102,7 +102,7 @@ const AF={
 /* versão 6: fotos subidas viram fotos de um imóvel, e o exemplo pode recomeçar */
 const AG={
  ferGuardaEm:()=>{const L=visiveis();if(!L.length)return avisa('Cadastre um imóvel primeiro.');abre(`<form class="cor" data-f="ferGuarda"><h2>Guardar as fotos em um imóvel</h2><label class="campo">Imóvel<select name="im">${L.map(x=>`<option value="${x.id}">${esc(curto(x))} · ${esc(x.cod)}</option>`).join('')}</select></label><p class="nota">As fotos entram na ficha como estão na prévia e passam a valer para as peças deste imóvel.</p><div class="linha"><button class="bt p">Guardar ${pl(S.fer.sub.length,'foto','fotos')}</button><button class="bt" type="button" data-a="fecha">Cancelar</button></div></form>`)},
- vaiIA:()=>{S.aba='ia'},
+ vaiIA:()=>{S.aba='ia';S.ia.ver='chatgpt'},
  trilha:()=>{AQT.value='';AQT.click()}, trilhaTira:()=>{S.trilha='';render()},
  ferCeuFaz:async()=>{const z=S.fer,f=ferFs()[z.n];if(!f||z.ceu)return;z.ceu=true;z.antes=false;render();avisa('Trocando o céu. Leva de um a três minutos.');try{f.c=await iaImagem(orig(f),'ceu');avisa('Céu trocado. Compare o antes e o depois.')}catch(e){avisa(e.message)}z.ceu=false;render()},
  ferCeuTira:()=>{const f=ferFs()[S.fer.n];if(f){delete f.c;render()}},

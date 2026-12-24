@@ -26,7 +26,7 @@ try:
         J("S.aba='ia';location.hash='ajustes'"); w()
         for k in ["claude","chatgpt"]:
             if not est[k]["assinatura"]: print("pulei",k,"(sem assinatura logada nesta máquina)"); continue
-            g.click(f"[data-a=iaAssina][data-k={k}]"); w(1500)
+            ok(f"{k}: conta encontrada neste computador",'Encontradas neste computador' in J("document.querySelector('#tela').innerText")); g.click(f".pl [data-a=iaAssina][data-k={k}]"); w(1500); g.click(f".pl-b[data-k={k}]"); w()
             ok(f"{k}: conectado pela assinatura",J(f"S.con.{k}&&S.ia.modo.{k}==='assinatura'") and 'Conectado pela assinatura' in J("document.querySelector('#tela').innerText"),J("document.querySelector('#tela').innerText")[:300])
             g.click(f"[data-a=iaTesta][data-k={k}]"); W(f"S.ia.teste.{k}&&!S.ia.teste.{k}.rodando",timeout=150000)
             t=J(f"S.ia.teste.{k}"); ok(f"{k}: pedido real pela assinatura",t.get("ok"),t); print("  ",t)
@@ -34,7 +34,7 @@ try:
                 nf=J("im(6).fotos.length"); J("(()=>{location.hash='imovel/6';})()"); w(); J("document.querySelector('#arqs').dataset.p=6"); g.set_input_files("#arqs",[R+"04-varanda.jpg",R+"07-banheiro.jpg"])
                 W(f"/reconhec|Não deu|Dê o nome/.test(document.querySelector('#aviso').innerText)",timeout=170000); print("  aviso:",J("document.querySelector('#aviso').innerText")); a=J(f"im(6).fotos.slice({nf}).map(f=>f.amb)")
                 ok("claude: ambientes lidos pela imagem, de verdade",a==["Varanda","Banheiro"],a)
-                J("S.aba='ia';location.hash='ajustes'"); w(); g.click("[data-a=desc][data-k=claude]"); w()
+                J("S.aba='ia';location.hash='ajustes'"); w(); J("S.ia.ver='claude';render()"); w(); g.click("[data-a=desc][data-k=claude]"); w(); g.click("[data-a=iaVer][data-k='']"); w()
         cons=[]; g.on("console",lambda m:cons.append(m.text) if m.type=="error" else None)
         J("location.hash='revisar'"); w(); vid=J("S.pecas.find(p=>p.fmt==='video').id"); J(f"S.rev={vid};render()"); w(); g.click("#pv .tocar"); g.wait_for_selector("#pv video",timeout=60000)
         ok("vídeo grava com a proteção do programa local ligada",True); ok("sem erro de política de segurança",not [c for c in cons if 'Content Security' in c or 'CSP' in c],cons[:3])

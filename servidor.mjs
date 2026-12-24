@@ -4,19 +4,35 @@
 import http from 'node:http'; import {spawn} from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 const PORTA=+(process.env.PORTA||5191), AQUI=import.meta.dirname, HOSTS=[`127.0.0.1:${PORTA}`,`localhost:${PORTA}`], MAX=12e6;
 const env=Object.fromEntries(['HOME','PATH','USER','LANG','TMPDIR','SHELL'].filter(k=>process.env[k]).map(k=>[k,process.env[k]])); // sem chave de API: só a assinatura
+env.PATH=[path.join(os.homedir(),'.local','bin'),env.PATH||''].filter(Boolean).join(path.delimiter); // os instaladores oficiais põem o programa aqui
 const vazio=()=>fs.mkdtempSync(path.join(os.tmpdir(),'mkt-'));
 function rodar(cmd,args,{entrada='',cwd=os.homedir(),limite=180000}={}){return new Promise(ok=>{const p=spawn(cmd,args,{env,cwd});let o='',e='';const t=setTimeout(()=>p.kill('SIGTERM'),limite);
  p.stdout.on('data',d=>o+=d);p.stderr.on('data',d=>e+=d);p.on('error',x=>{clearTimeout(t);ok({c:-1,o,e:String(x.message)})});p.on('close',c=>{clearTimeout(t);ok({c,o,e})});p.stdin.on('error',()=>{});p.stdin.end(entrada)})}
-let estMem=null,estT=0;
-async function estado(novo){if(!novo&&estMem&&Date.now()-estT<5000)return estMem;const [a,b]=await Promise.all([rodar('claude',['auth','status','--json'],{limite:15000}),rodar('codex',['login','status'],{limite:15000})]);
- let c={};try{c=JSON.parse(a.o)}catch{} const t=b.o+b.e;
- estT=Date.now();return estMem={claude:{instalado:a.c!==-1,assinatura:!!c.loggedIn&&c.authMethod==='claude.ai',plano:c.subscriptionType||null},chatgpt:{instalado:b.c!==-1,assinatura:/using ChatGPT/i.test(t),plano:/using ChatGPT/i.test(t)?'ChatGPT':null}}}
+/* Conexão pela assinatura, no molde de um gerenciador de provedores: o programa oficial é baixado por um clique,
+   a entrada acontece no navegador da pessoa e esta tela só acompanha. Nenhuma senha ou chave passa por aqui. */
+const PROG={claude:'claude',chatgpt:'codex'}, IASOK=['claude','chatgpt'];
+const BAIXA={claude:process.env.MKT_BAIXA_CLAUDE||'curl -fsSL https://claude.ai/install.sh | bash',chatgpt:process.env.MKT_BAIXA_CHATGPT||'curl -fsSL https://chatgpt.com/codex/install.sh | sh'}; // instaladores oficiais, das páginas de instalação de cada um
+const anda={login:null,baixa:{}};   // login: {ia,p,link}; baixa[ia]: {p} enquanto baixa, {erro} se falhou
+let estMem=null,estT=0,verMem=null,verT=0;
+async function versoes(){if(verMem&&Date.now()-verT<60000)return verMem;const [a,b]=await Promise.all([rodar('claude',['--version'],{limite:8000}),rodar('codex',['--version'],{limite:8000})]),v=r=>r.c===0?(/\d+\.\d+\.\d+/.exec(r.o)||[''])[0]:'';verT=Date.now();return verMem={claude:v(a),chatgpt:v(b)}}
+const vivo=e=>Object.fromEntries(IASOK.map(k=>[k,{...e[k],entrando:anda.login?.ia===k,link:anda.login?.ia===k?anda.login.link:null,baixando:!!anda.baixa[k]?.p,erroBaixa:anda.baixa[k]?.erro||null}]));
+async function estado(novo){if(!novo&&estMem&&Date.now()-estT<(anda.login?1500:5000))return vivo(estMem);const [a,b,v]=await Promise.all([rodar('claude',['auth','status','--json'],{limite:15000}),rodar('codex',['login','status'],{limite:15000}),versoes()]);
+ let c={};try{c=JSON.parse(a.o)}catch{} const t=b.o+b.e,la=!!c.loggedIn&&c.authMethod==='claude.ai',lb=/using ChatGPT/i.test(t);
+ estT=Date.now();estMem={claude:{instalado:a.c!==-1,assinatura:la,plano:c.subscriptionType||null,conta:la&&typeof c.email==='string'?c.email.slice(0,120):null,versao:v.claude},chatgpt:{instalado:b.c!==-1,assinatura:lb,plano:lb?'ChatGPT':null,conta:null,versao:v.chatgpt}};return vivo(estMem)}
+const fimLogin=()=>{const L=anda.login;anda.login=null;estMem=null;if(L)try{L.p.kill('SIGTERM')}catch{}};
+const LINK=/https:\/\/(?:claude\.ai|claude\.com|platform\.claude\.com|auth\.openai\.com|chatgpt\.com)\/[^\s"'<>\x1b]+/;
+function entrar(ia){fimLogin();const p=spawn(PROG[ia],ia==='claude'?['auth','login','--claudeai']:['login'],{env,stdio:['ignore','pipe','pipe']}),L=anda.login={ia,p,link:null};
+ const le=d=>{const m=LINK.exec(String(d));if(m&&!L.link&&/redirect_uri=http%3A%2F%2F(?:localhost|127\.0\.0\.1)/i.test(m[0]))L.link=m[0]}; // só o endereço que volta sozinho para este computador
+ p.stdout.on('data',le);p.stderr.on('data',le);const fim=()=>{if(anda.login===L){anda.login=null;estMem=null}};p.on('error',fim);p.on('close',fim);setTimeout(()=>{if(anda.login===L)fimLogin()},300000).unref()}
+function baixar(ia){if(anda.baixa[ia]?.p)return;const p=spawn('/bin/sh',['-c',BAIXA[ia]],{env,cwd:os.homedir(),stdio:'ignore'});anda.baixa[ia]={p};const t=setTimeout(()=>{try{p.kill('SIGTERM')}catch{}},600000);t.unref();
+ const fim=async()=>{clearTimeout(t);verMem=estMem=null;anda.baixa[ia]={};const e=await estado(true);if(!e[ia].instalado)anda.baixa[ia]={erro:'Não deu para baixar o programa. Confira a internet e tente de novo.'}};p.on('error',fim);p.on('close',fim)}
 // grava as imagens (data URI JPEG ou PNG) na pasta temporária e devolve os nomes
 const lidas=L=>(Array.isArray(L)?L:[]).slice(0,12).map(u=>{const m=typeof u==='string'&&/^data:image\/(jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(u);if(!m)throw Error('Imagem inválida.');return {tipo:m[1],dado:m[2]}});
 function imagens(cwd,L){return lidas(L).map((x,k)=>{const n=`foto-${k+1}.${x.tipo==='png'?'png':'jpg'}`;fs.writeFileSync(path.join(cwd,n),Buffer.from(x.dado,'base64'));return n})}
 // O Claude Code roda sem nenhuma ferramenta: as fotos vão dentro do pedido, então ele não lê arquivo da máquina.
-async function claude({sistema,texto,esquema,imgs}){const cwd=vazio();try{const L=lidas(imgs),msg={type:'user',message:{role:'user',content:[...L.map(x=>({type:'image',source:{type:'base64',media_type:'image/'+x.tipo,data:x.dado}})),{type:'text',text:texto}]}};
- const r=await rodar('claude',['-p','--input-format','stream-json','--output-format','stream-json','--verbose','--json-schema',JSON.stringify(esquema),'--system-prompt',sistema,'--model','sonnet','--tools','','--setting-sources','','--strict-mcp-config','--disable-slash-commands','--no-session-persistence'],{entrada:JSON.stringify(msg)+'\n',cwd});
+const MODELOS_PLANO=['opus','sonnet','haiku'];
+async function claude({sistema,texto,esquema,imgs,modelo}){const cwd=vazio();try{const L=lidas(imgs),msg={type:'user',message:{role:'user',content:[...L.map(x=>({type:'image',source:{type:'base64',media_type:'image/'+x.tipo,data:x.dado}})),{type:'text',text:texto}]}};
+ const r=await rodar('claude',['-p','--input-format','stream-json','--output-format','stream-json','--verbose','--json-schema',JSON.stringify(esquema),'--system-prompt',sistema,'--model',MODELOS_PLANO.includes(modelo)?modelo:'sonnet','--tools','','--setting-sources','','--strict-mcp-config','--disable-slash-commands','--no-session-persistence'],{entrada:JSON.stringify(msg)+'\n',cwd});
  let j=null;for(const l of r.o.split('\n')){try{const x=JSON.parse(l);if(x.type==='result')j=x}catch{}} if(!j)throw Error((r.e||r.o||'sem resposta').slice(0,300));if(j.is_error)throw Error(String(j.result).slice(0,300));
  return {saida:j.structured_output??JSON.parse(j.result),modelo:Object.keys(j.modelUsage||{}).join(', ')}}finally{fs.rmSync(cwd,{recursive:true,force:true})}}
 async function chatgpt({sistema,texto,esquema,imgs}){const cwd=vazio();try{const nomes=imagens(cwd,imgs);fs.writeFileSync(path.join(cwd,'e.json'),JSON.stringify(esquema));const s=path.join(cwd,'s.json');
@@ -151,14 +167,16 @@ const sv=http.createServer(async(q,s)=>{const j=(c,o)=>{s.writeHead(c,{'content-
  if(q.url.startsWith('/instagram/'))return instagram(q,j);
  q.setEncoding('utf8');let b='';for await(const d of q){b+=d;if(b.length>MAX)return j(413,{erro:'Pedido grande demais.'})} try{b=JSON.parse(b)}catch{return j(400,{erro:'Pedido inválido.'})}
  if(!['claude','chatgpt'].includes(b.ia))return j(400,{erro:'IA desconhecida.'});
- if(q.url==='/conectar'){spawn(b.ia==='claude'?'claude':'codex',b.ia==='claude'?['auth','login','--claudeai']:['login'],{env,stdio:'ignore'}).on('error',()=>{});return j(200,{ok:true})}
+ if(q.url==='/conectar'){entrar(b.ia);return j(200,{ok:true})}
+ if(q.url==='/conectar/cancela'){fimLogin();return j(200,{ok:true})}
+ if(q.url==='/baixar'){baixar(b.ia);return j(200,{ok:true})}
  if(q.url==='/imagem'){if(b.ia!=='chatgpt'||typeof b.pedido!=='string'||!Object.hasOwn(PEDIDOS,b.pedido)||typeof b.imagem!=='string')return j(400,{erro:'Pedido inválido.'});if(ocupado)return j(429,{erro:'Já tem um pedido em andamento. Espere terminar.'});
   ocupado=true;const t=Date.now();try{const e=await estado(true);if(!e.chatgpt.assinatura)return j(409,{erro:'Conecte a sua assinatura primeiro.'});j(200,{imagem:await imagem({pedido:b.pedido,img:b.imagem}),segundos:Math.round((Date.now()-t)/100)/10})}catch(x){j(502,{erro:'A IA não devolveu a foto: '+x.message})}finally{ocupado=false}return}
  if(q.url!=='/ia')return j(404,{erro:'Não existe.'});
  if(typeof b.sistema!=='string'||typeof b.texto!=='string'||!b.esquema||typeof b.esquema!=='object')return j(400,{erro:'Pedido incompleto.'});
  if(ocupado)return j(429,{erro:'Já tem um pedido em andamento. Espere terminar.'});
  ocupado=true;const t=Date.now();try{const e=await estado(true);if(!e[b.ia].assinatura)return j(409,{erro:'Conecte a sua assinatura primeiro.'});
-  const r=await(b.ia==='claude'?claude:chatgpt)({sistema:b.sistema,texto:b.texto,esquema:b.esquema,imgs:b.imagens});j(200,{...r,plano:e[b.ia].plano,segundos:Math.round((Date.now()-t)/100)/10})}
+  const r=await(b.ia==='claude'?claude:chatgpt)({sistema:b.sistema,texto:b.texto,esquema:b.esquema,imgs:b.imagens,modelo:b.modelo});j(200,{...r,plano:e[b.ia].plano,segundos:Math.round((Date.now()-t)/100)/10})}
  catch(x){j(502,{erro:'A IA não respondeu: '+x.message})}finally{ocupado=false}
 });
 sv.on('error',e=>{console.error(e.code==='EADDRINUSE'?`O sistema já está aberto. Abra http://127.0.0.1:${PORTA} no navegador.`:'Não deu para abrir o sistema: '+e.message);process.exit(1)});

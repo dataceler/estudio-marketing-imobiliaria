@@ -28,8 +28,8 @@ e se o contrato de intermediação está marcado.
 
 **Do jeito mais simples:** abra o arquivo `estudio.html` no Chrome. Funciona sem instalar nada.
 
-**Com a assinatura do Claude ou do ChatGPT ligada:** é preciso ter o [Node.js](https://nodejs.org)
-e o programa oficial da assinatura instalados (Claude Code ou Codex), já com a sua conta. Depois:
+**Com a assinatura do Claude ou do ChatGPT ligada:** é preciso ter o [Node.js](https://nodejs.org).
+O programa oficial da assinatura (Claude Code ou Codex) o próprio sistema baixa, se faltar. Depois:
 
 ```bash
 node servidor.mjs
@@ -51,6 +51,19 @@ variado, o ambiente de cada foto é reconhecido pela imagem e dá para pedir aju
 |---|---|---|
 | Assinatura | Usa o plano que você já paga. O sistema chama o programa oficial instalado no seu computador, e a senha não passa por ele | Abrir pelo `servidor.mjs` |
 | Chave de API | Você cola a chave em Ajustes. Ela fica só no navegador e vai direto para quem fornece a IA | Conta de API na Anthropic ou na OpenAI |
+
+Em Ajustes, na aba Conexões, cada IA tem a sua página:
+
+- **Conta já aberta no computador.** Se o Claude Code ou o Codex já estiver com a sua conta, a IA
+  aparece em "Encontradas neste computador" e um clique em Usar conecta.
+- **Programa que falta.** O botão Baixar roda o instalador oficial, o mesmo comando da página de
+  instalação da Anthropic (`claude.ai/install.sh`) ou da OpenAI (`chatgpt.com/codex/install.sh`).
+- **Entrar.** A página de entrada abre no seu navegador, no site de quem fornece a IA. O sistema só
+  espera e percebe sozinho quando termina. Dá para cancelar no meio.
+- **IA padrão e modelo.** Com as duas conectadas, você escolhe qual escreve os textos. Pela
+  assinatura do Claude dá para escolher o modelo.
+
+"Parar de usar" desliga a IA só neste sistema: a sua conta continua aberta no programa oficial.
 
 Antes de usar a assinatura, leia os termos de uso do seu plano: cada empresa define o que pode ser
 feito com ele.

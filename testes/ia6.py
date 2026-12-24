@@ -36,7 +36,8 @@ with sync_playwright() as p:
     cx=b.new_context(viewport={"width":1440,"height":900}); cx.route("https://api.anthropic.com/**",anth); cx.route("https://api.openai.com/**",oai)
     g=cx.new_page(); g.on("pageerror",lambda e:er.append(str(e))); g.goto(U); J=g.evaluate; w=lambda t=250:g.wait_for_timeout(t)
     ok("0 começa sem IA conectada",J("!temIA()")); J("S.aba='ia';location.hash='ajustes'"); w()
-    ok("0 dois botões por IA",J("document.querySelectorAll('[data-a=iaAssina]').length")==2 and J("document.querySelectorAll('[data-a=iaChave]').length")==2)
+    ok("0 lista com as duas IAs, sem conta ainda",J("document.querySelectorAll('.pl-b[data-a=iaVer]').length")==2 and J("document.querySelector('#tela').innerText").count('Não conectada')==2)
+    g.click(".pl-b[data-k=claude]"); w(); ok("0 página da IA oferece assinatura e chave",J("document.querySelectorAll('[data-a=iaAssina][data-k=claude]').length")==1 and J("document.querySelectorAll('[data-a=iaChave][data-k=claude]').length")==1)
     g.click("[data-a=iaAssina][data-k=claude]"); w(); ok("1 assinatura sem o programa explica o caminho",'atalho "abrir"' in J("document.querySelector('#janela').innerText")); g.click("#janela [data-a=iaChave]"); w()
     ok("2 campo da chave é senha",J("document.querySelector('#janela [name=chave]').type")=='password')
     g.fill("#janela [name=chave]","sk-ant-teste-1234"); g.click("#janela button.p"); g.wait_for_function("!document.querySelector('#janela').open",timeout=8000); w()
@@ -76,9 +77,9 @@ with sync_playwright() as p:
     ok("6 foto enviada volta a abrir",J(f"(async()=>{{const g=new Image();g.src=im(6).fotos[{nf}].src;await g.decode();return g.naturalWidth}})()")>100)
     ok("6 foto da ficha e da peça continuam a mesma",J(f"S.pecas.filter(p=>p.im===6&&p.st==='revisar').every(p=>p.f.fotos[{nf}]===undefined||p.f.fotos[{nf}].src===im(6).fotos[{nf}].src)"))
     # desconectar apaga a chave
-    J("S.aba='ia';location.hash='ajustes'"); w(); g.click("[data-a=desc][data-k=claude]"); w(); ok("7 desconectar apaga a chave",J("!S.con.claude&&!localStorage.getItem('mkt.chave.claude')"))
+    J("S.aba='ia';location.hash='ajustes'"); w(); ok("7 a lista mostra o fim da chave embaixo do nome",'Chave de API que termina em 1234' in J("document.querySelector('#tela').innerText")); g.click(".pl-b[data-k=claude]"); w(); g.click("[data-a=desc][data-k=claude]"); w(); ok("7 desconectar apaga a chave",J("!S.con.claude&&!localStorage.getItem('mkt.chave.claude')"))
     # OpenAI
-    J("IAS.chatgpt.padrao='modelo-x';S.ia.modelo.chatgpt='modelo-x'"); g.click("[data-a=iaChave][data-k=chatgpt]"); w(); g.fill("#janela [name=chave]","sk-oai-teste-9876"); g.click("#janela button.p"); g.wait_for_function("!document.querySelector('#janela').open",timeout=8000); w()
+    J("IAS.chatgpt.padrao='modelo-x';S.ia.modelo.chatgpt='modelo-x';S.ia.ver='chatgpt';render()"); w(); g.click("[data-a=iaChave][data-k=chatgpt]"); w(); g.fill("#janela [name=chave]","sk-oai-teste-9876"); g.click("#janela button.p"); g.wait_for_function("!document.querySelector('#janela').open",timeout=8000); w()
     g.click("[data-a=iaTesta][data-k=chatgpt]"); g.wait_for_function("S.ia.teste.chatgpt&&!S.ia.teste.chatgpt.rodando",timeout=8000)
     o=[x for x in ped if x[0]=="o-msg"][-1]; ok("8 ChatGPT por chave responde",J("S.ia.teste.chatgpt.ok") and o[1].get("authorization")=="Bearer sk-oai-teste-9876" and o[2]["text"]["format"]["type"]=="json_schema",J("JSON.stringify(S.ia.teste)"))
     # recomeçar

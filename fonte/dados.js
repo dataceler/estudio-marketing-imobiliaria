@@ -74,7 +74,7 @@ const parados=()=>visiveis().filter(i=>!falta(i).length&&!i.dias&&i.sit==='ativo
 const ass=q=>q>=0&&S.equipe[q]?S.equipe[q]:S.marca;
 const conta=(id,t)=>(S.hist[id]=S.hist[id]||[]).push([0,t]);
 const IM_EX={id:0,cod:'EX-000',tipo:'Apartamento',neg:'venda',bairro:'Asa Norte',preco:500000,cond:0,q:2,v:1,m:60,dest:'Sol da manhã e vaga coberta',det:'Sala com varanda e cozinha com armários.',quem:-1,fotos:[],ant:0,sit:'ativo'};
-const temIA=()=>S.con.claude||S.con.chatgpt, qualIA=()=>S.con.claude?'Claude':S.con.chatgpt?'ChatGPT':'';
+const temIA=()=>S.con.claude||S.con.chatgpt, qualIA=()=>{const k=iaAtiva();return k?IAS[k].n:''};
 const cliques=i=>S.pecas.filter(p=>p.im===i.id).reduce((n,p)=>n+(p.cliques||0),0);
 const publ=i=>S.pecas.filter(p=>p.im===i.id&&p.foi).length;
 const relVence=i=>i.rel.cada>0&&i.rel.ult>=i.rel.cada&&i.sit==='ativo';

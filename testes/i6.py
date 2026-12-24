@@ -21,7 +21,7 @@ with sync_playwright() as p:
     g.click("form[data-f=ini1] button.p"); w(); ok("1 marca e nome guardados",J("S.marca.nome==='Imobiliária Lago Sul'&&S.marca.creci==='CRECI-DF 12345 J'&&S.dono.nome==='Marta Dias'") and 'Passo 2 de 4' in J("document.querySelector('#tela').innerText"))
     ok("1 as peças de exemplo já assinam com a marca nova",J("S.pecas.every(p=>p.fmt==='texto'||p.texto.includes('CRECI-DF 12345 J'))"))
     g.fill("[name=s1]","segredo1"); g.fill("[name=s2]","segredo1"); g.click("form[data-f=ini2] button.p"); g.wait_for_function("Math.round(S.ini)===3",timeout=8000); w()
-    ok("2 senha criada no primeiro acesso",J("temSenhas()&&!S.tranca&&S.eu===-1")); ok("3 passo da IA mostra os dois jeitos",J("document.querySelectorAll('[data-a=iaChave]').length")==2 and J("document.querySelector('.ini [data-a=iniVai]').innerText")=="Agora não")
+    ok("2 senha criada no primeiro acesso",J("temSenhas()&&!S.tranca&&S.eu===-1")); ok("3 passo da IA mostra as duas IAs",J("document.querySelectorAll('.ini .pl-b[data-a=iaVer]').length")==2 and J("document.querySelector('.ini [data-a=iniVai]').innerText")=="Agora não")
     g.screenshot(path=O+"i6-3.png"); g.click(".ini [data-a=iniVai]"); w(); g.screenshot(path=O+"i6-4.png")
     g.click("[data-a=iniFim][data-v=zero]"); w(500)
     ok("4 começar com os meus imóveis apaga os exemplos",J("S.imoveis.length===0&&S.pecas.length===0&&location.hash==='#imoveis'") and J("localStorage.getItem('mkt.pronto')")=="1")
