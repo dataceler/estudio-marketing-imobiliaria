@@ -15,7 +15,7 @@ with sync_playwright() as p:
     g=b.new_page(viewport={"width":1440,"height":900},accept_downloads=True); g.on("pageerror",lambda e:er.append(str(e))); g.goto(U)
     J=g.evaluate; w=lambda t=200:g.wait_for_timeout(t)
     nav=J("[...document.querySelectorAll('#menu .nav')].filter(a=>getComputedStyle(a).display!=='none').map(a=>a.innerText.trim().replace(/\\n.*/s,''))")
-    ok("1 barra lateral por função",nav==['Hoje','Imóveis','Divulgar imóvel','Vídeo das fotos','Post e story','Texto de anúncio','Tratar fotos',"Marca d'água",'Para revisar','Material','Ajustes'],nav)
+    ok("1 barra lateral por função",nav==['Hoje','Imóveis','Divulgar imóvel','Vídeo das fotos','Post e story','Texto de anúncio','Tratar fotos',"Marca d'água",'Comentários','Anúncios','Para revisar','Material','Ajustes'],nav)
     ok("1 lateral cabe em 900 de altura",J("(()=>{const m=document.querySelector('#menu');return m.scrollHeight<=m.clientHeight+1})()"),J("[document.querySelector('#menu').scrollHeight,document.querySelector('#menu').clientHeight]"))
     g.screenshot(path=D+"p5-hoje.png")
     # vídeo das fotos
@@ -80,7 +80,7 @@ with sync_playwright() as p:
     m=b.new_page(viewport={"width":390,"height":844},has_touch=True,is_mobile=True); m.on("pageerror",lambda e:er.append(str(e))); m.goto(U); M=m.evaluate; m.wait_for_timeout(300)
     nv=M("[...document.querySelectorAll('#menu .nav')].filter(a=>getComputedStyle(a).display!=='none').map(a=>a.querySelector('span').innerText.trim())")
     ok("11 celular: cinco botões embaixo",nv==['Hoje','Imóveis','Criar','Revisar','Material'],nv)
-    m.tap("#menu a.hub"); m.wait_for_timeout(300); ok("11 celular: Criar abre as seis funções",M("document.querySelectorAll('.hubc').length")==6 and M("location.hash")=='#ferramentas')
+    m.tap("#menu a.hub"); m.wait_for_timeout(300); ok("11 celular: Criar abre as seis funções, mais Comentários e Anúncios",M("document.querySelectorAll('.hubc').length")==8 and M("location.hash")=='#ferramentas')
     m.screenshot(path=D+"p5-m-hub.png")
     for h in ['video','post','texto','fotos','marca','ferramentas']:
         M(f"location.hash='{h}'"); m.wait_for_timeout(600)

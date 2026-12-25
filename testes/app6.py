@@ -2,7 +2,7 @@
 # O aplicativo instalado de verdade (o que sai de "npm run mac"), aberto como pelo ícone: sem terminal e com o PATH curto do sistema.
 # Usa programas de mentira e pastas temporárias: não mexe na sua conta, não abre o navegador e não grava na sua pasta Downloads.
 # Precisa de Python com Playwright. A janela do aplicativo aparece na tela durante o teste.
-import pathlib as _pl, tempfile as _tf, os, sys, shutil, subprocess, time, json, urllib.request
+import pathlib as _pl, tempfile as _tf, os, sys, signal, shutil, subprocess, time, json, urllib.request
 from playwright.sync_api import sync_playwright
 _RAIZ=str(_pl.Path(__file__).resolve().parent.parent)+"/"
 APP=sys.argv[1] if len(sys.argv)>1 else _RAIZ+"dist/mac-universal/Estudio de Marketing.app/Contents/MacOS/Estudio de Marketing"
@@ -59,13 +59,19 @@ try:
         J("(async()=>{S.marca.nome='Imobiliária do Teste';await salva()})()"); time.sleep(0.6)
         dois=subprocess.run([APP,"--user-data-dir="+CASA+"perfil"],env=amb,capture_output=True,timeout=20)
         ok("8 abrir de novo não cria um segundo estúdio",dois.returncode==0 and len(alvos())==n,(dois.returncode,len(alvos())))
+        J("S.auto.lista.push({id:1,nome:'t',post:'',palavras:['quero'],modo:'inteira',respostas:true,umaVez:true,freio:60,dm:'oi',link:'',pub:[],st:'ligada',desde:Date.now(),prox:0,criada:Date.now()})")
+        ap.send_signal(signal.SIGUSR2)
+        time.sleep(1.5); ok("9 com a automação de comentários ligada, fechar a janela não para o estúdio",len(alvos())==n and J("auLigada()")==True)
+        J("S.auto.lista[0].st='pausada'")
+        ap.send_signal(signal.SIGUSR2)
+        time.sleep(1.5); ok("9 sem automação ligada, a janela fecha",len(alvos())==0,alvos())
         b.close()
     ap.terminate(); ap.wait(timeout=15)
-    ok("9 fechar o aplicativo encerra o programa local",espera(lambda: subprocess.run(["lsof","-nP","-iTCP:"+PORTA,"-sTCP:LISTEN"],capture_output=True).stdout==b"",8) is not None)
+    ok("10 fechar o aplicativo encerra o programa local",espera(lambda: subprocess.run(["lsof","-nP","-iTCP:"+PORTA,"-sTCP:LISTEN"],capture_output=True).stdout==b"",8) is not None)
     ap=liga()
     with sync_playwright() as p:
         espera(lambda: [t for t in alvos() if t["url"].startswith(U)]); b=p.chromium.connect_over_cdp(f"http://127.0.0.1:{CDP}"); g=b.contexts[0].pages[0]; espera(lambda: g.evaluate("typeof gPronto!=='undefined'&&gPronto"))
-        ok("10 o que a pessoa fez continua lá quando abre de novo",g.evaluate("S.marca.nome")=="Imobiliária do Teste",g.evaluate("S.marca.nome")); b.close()
+        ok("11 o que a pessoa fez continua lá quando abre de novo",g.evaluate("S.marca.nome")=="Imobiliária do Teste",g.evaluate("S.marca.nome")); b.close()
 finally:
     try: ap.terminate(); ap.wait(timeout=15)
     except Exception: ap.kill()

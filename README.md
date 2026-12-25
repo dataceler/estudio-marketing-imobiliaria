@@ -20,6 +20,8 @@ de ninguém no meio: os imóveis, as fotos e as peças ficam guardados só no ap
 | Tratar fotos | Luz e cor acertadas em um toque, com antes e depois. Com o ChatGPT conectado: luz de fotógrafo, céu azul, tirar a bagunça e mobiliar ambiente vazio |
 | Marca d'água | Todas as fotos com a marca da imobiliária, para rede social e WhatsApp |
 | Para revisar e Material | Uma pessoa cria, outra aprova, e tudo o que foi aprovado fica pronto para baixar |
+| Comentários | Quem comenta a palavra-chave num post recebe a resposta no comentário e a mensagem no direct, com o link do imóvel ou do seu WhatsApp |
+| Anúncios | Quanto o Meta Ads e o Google Ads investiram, o que trouxeram e quanto custou cada conversa, cadastro ou conversão |
 
 Antes de liberar uma peça, o sistema confere se todo número veio da ficha, se o CRECI está no texto
 e se o contrato de intermediação está marcado.
@@ -128,6 +130,57 @@ esteja num endereço público da internet, e este sistema não usa servidor.
 
 A publicação no Instagram ainda não foi testada com uma conta de verdade.
 
+## Automação de comentários
+
+Você pede no post: "comente QUERO que eu te mando os detalhes". Quem comenta a palavra recebe a
+resposta no comentário e a mensagem no direct, com o link que você escolher, uma vez por pessoa.
+
+- **Como responde.** A Meta só avisa de um comentário novo a quem tem um endereço público na
+  internet, e este estúdio não usa servidor. Por isso ele confere os comentários de minuto em
+  minuto enquanto está aberto no computador. Comentário feito com o estúdio fechado é respondido
+  quando você abrir de novo, em até 6 dias. No Mac, fechar a janela com uma automação ligada
+  deixa o estúdio respondendo; no Windows ele pergunta se você quer minimizar.
+- **O que você escolhe.** O post (ou qualquer post da conta), as palavras-chave, a mensagem do
+  direct com o link, de uma a cinco respostas públicas em rodízio e o máximo de mensagens por hora.
+  Caixa, acento, pontuação e emoji não contam na palavra.
+- **Antes de ligar.** A aba Simular mostra o que aconteceria com um comentário de mentira, sem
+  enviar nada. "Testar com a conta de teste" liga a automação só para uma conta que você indicar.
+- **O que ele não faz sozinho.** Não manda duas mensagens para a mesma pessoa pela mesma
+  automação, não responde à conta da própria imobiliária nem a quem está na lista de quem nunca
+  recebe, e não repete um envio que ficou sem confirmação: mostra "Confira no Instagram se saiu"
+  e espera você marcar.
+- **A chave.** É a mesma conexão do Instagram, com mais duas permissões: comentários e mensagens.
+- **Ainda não testado com conta de verdade.** A automação passou nos testes com uma Meta simulada.
+  A documentação da Meta confirma que o aplicativo da própria empresa lê os comentários e responde
+  em público sem análise. Para a mensagem no direct de quem não tem papel no aplicativo, a
+  documentação não é clara, e pode ser que a Meta exija a análise do aplicativo (acesso avançado).
+  Faça o teste com a conta de teste antes de divulgar um post com palavra-chave.
+- **Dados pessoais.** A automação usa o nome de usuário de quem comentou para mandar mensagem.
+  Converse com o seu advogado sobre como registrar esse uso antes de ligar.
+
+O "pedir para seguir antes de mandar o material" e a continuação da conversa depois que a pessoa
+responde não existem aqui: os dois dependem do aviso em tempo real da Meta.
+
+## Anúncios
+
+Um painel só de leitura, com abas separadas para o Meta Ads e o Google Ads: investido, impressões,
+cliques, custo por clique, conversas iniciadas e cadastros (Meta) ou conversões (Google), custo
+por resultado, um gráfico por dia e as tabelas de campanhas e de anúncios. O estúdio não cria,
+não pausa e não altera campanha.
+
+| Plataforma | O que a imobiliária faz uma vez | O que depende de terceiros |
+|---|---|---|
+| Meta Ads | Gera uma chave de acesso com a permissão `ads_read` no próprio aplicativo da Meta e cola no estúdio. A chave do login só do Instagram não serve para anúncios | Nada: para a própria conta de anúncios não há análise da Meta |
+| Google Ads | Cria um projeto no Google Cloud com um cliente do tipo "App para computador", ativa a Google Ads API, cola o ID e a chave secreta e entra com o Google pelo navegador | O Google precisa aprovar o nível de acesso Explorer do projeto. Sem ele, só conta de teste. O Google também pode pedir uma chave de acesso (passkey) na entrada |
+
+As chaves e a autorização do Google ficam só no aparelho e vão direto para a Meta e para o Google
+pelo programa local. Os números são guardados no aparelho para a tela abrir com a última leitura,
+e o estúdio espera dez minutos antes de consultar de novo sozinho, porque as duas plataformas
+limitam as consultas.
+
+O painel passou nos testes com uma Meta e um Google simulados. Ainda não foi ligado a uma conta
+de anúncios de verdade.
+
 ## Vários usuários
 
 O marketing cria a própria senha e a de cada corretor, em Ajustes. O corretor vê só os imóveis dele
@@ -177,7 +230,7 @@ do sistema, falta assinar: no Mac, com um certificado Developer ID e a conferên
 Windows, com um certificado de assinatura de código.
 
 Os roteiros de teste ficam em `testes/` e usam Playwright em Python com o Chrome instalado.
-O `testes/app6.py` abre o aplicativo já empacotado, como pelo ícone. O `testes/bx6.py` confere o
+O `testes/app6.py` abre o aplicativo já empacotado, como pelo ícone. O `testes/au6.py` exercita a automação de comentários contra uma Meta de mentira, e o `testes/ad6.py` faz o mesmo com o painel de anúncios, inclusive a entrada pelo Google. O `testes/bx6.py` confere o
 download do programa oficial com um registro de mentira. O `testes/cr6.py` é o único que usa conta
 de verdade: abre a página de entrada no seu navegador, espera você autorizar, faz um pedido real
 pela conta nova e sai dela no fim.

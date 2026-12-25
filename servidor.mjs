@@ -179,7 +179,7 @@ function igErro(st,e={}){const c=+e.code||0,s=+e.error_subcode||0,m=String(e.mes
 async function igGrafo(tipo,chave,metodo,caminho,dados){let url=(tipo==='instagram'?IG_GRAFO_IG:IG_GRAFO)+'/'+IG_VERSAO+caminho,r;const post=metodo==='POST';if(!post&&dados)url+='?'+new URLSearchParams(dados);
  try{r=await fetch(url,{method:metodo,headers:{authorization:'Bearer '+chave,...(post?{'content-type':'application/json'}:{})},body:post?JSON.stringify(dados||{}):undefined,redirect:'error',signal:AbortSignal.timeout(40000)})}
  catch{throw new ErroIG('Sem resposta da Meta. Confira a internet e tente de novo.','rede')}
- const j=await r.json().catch(()=>({}));if(!r.ok||j.error)throw igErro(r.status,j.error);return j}
+ const j=await r.json().catch(()=>({}));if(!r.ok||j.error)throw Object.assign(igErro(r.status,j.error),{cru:{st:r.status,c:+j.error?.code||0,s:+j.error?.error_subcode||0}});return j}
 const igId=x=>{if(typeof x!=='string'||!/^\d{5,25}$/.test(x))throw new ErroIG('Pedido inválido.','pedido',400);return x};
 const igTipo=x=>{if(!IG_TIPOS.includes(x))throw new ErroIG('Pedido inválido.','pedido',400);return x};
 // de quem é a chave: tenta os três logins da Meta, na ordem em que o envio de vídeo é documentado
@@ -217,12 +217,141 @@ async function igPublica({chave,tipo,conta,id}){igTipo(tipo);igId(conta);igId(id
  if(!j.id||!/^\d{5,25}$/.test(String(j.id)))throw new ErroIG('O Instagram não confirmou a publicação. Confira no aplicativo antes de tentar de novo.','temporario');
  let link='';try{const p=String((await igGrafo(tipo,chave,'GET','/'+j.id,{fields:'permalink'})).permalink||'');if(/^https:\/\/www\.instagram\.com\/[\w\-./?=&%]+$/.test(p))link=p}catch{}
  return {midia:String(j.id),link}}
-const IG_ROTAS={conta:igContas,teste:igTeste,cria:igCria,envia:igEnvia,estado:igEstado,publica:igPublica};
+/* ---------- Comentários: "comenta e recebe" ----------
+   Quem comenta a palavra-chave num post recebe a resposta no comentário e a mensagem no direct. Não há servidor nosso para receber aviso
+   da Meta, então a tela consulta de tempos em tempos (rotas posts e comentarios) e decide; este programa só lê e envia o que a tela pedir.
+   Documentação: developers.facebook.com/docs/instagram-platform/comment-moderation e .../instagram-platform/private-replies */
+const IG_CDN=/^https:\/\/[a-z0-9.-]+\.(?:cdninstagram\.com|fbcdn\.net)\/[^\s"'<>]+$/i, IG_LINK=/^https:\/\/www\.instagram\.com\/[\w\-./?=&%]+$/;
+const IG_COM='id,text,timestamp,username,from{id,username},parent_id', IG_DM_BYTES=1000, IG_PUB_MAX=2200, IG_MIDIAS=15, IG_FOLHAS=6;
+const igCom=(c,midia,pai)=>({id:String(c.id),midia,texto:String(c.text||'').slice(0,2200),autor:String(c.username||c.from?.username||'').slice(0,60),autorId:String(c.from?.id||''),quando:Date.parse(c.timestamp)||0,pai:String(pai||c.parent_id||'')});
+async function igPosts({chave,tipo,conta}){igTipo(tipo);igId(conta);const j=await igGrafo(tipo,chave,'GET','/'+conta+'/media',{fields:'id,media_type,media_product_type,permalink,caption,thumbnail_url,media_url,timestamp,comments_count',limit:'30'});
+ return {posts:(j.data||[]).filter(m=>m&&/^\d{5,25}$/.test(String(m.id))).map(m=>{const capa=m.thumbnail_url||(m.media_type==='VIDEO'?'':m.media_url)||'';return {id:String(m.id),tipo:String(m.media_product_type||m.media_type||'').slice(0,20),link:IG_LINK.test(m.permalink||'')?m.permalink:'',legenda:String(m.caption||'').slice(0,200),capa:IG_CDN.test(capa)?capa:'',quando:Date.parse(m.timestamp)||0,comentarios:+m.comments_count||0}})}}
+// comentários novos dos posts pedidos, com as respostas; para de folhear quando a folha inteira é mais antiga que "desde"
+async function igComentarios({chave,tipo,conta,midias,desde}){igTipo(tipo);igId(conta);if(!Array.isArray(midias)||midias.length>IG_MIDIAS)throw new ErroIG('Pedido inválido.','pedido',400);const de=Number.isFinite(+desde)?+desde:Date.now()-7*864e5,L=[],lidos=[];
+ for(const m of midias){igId(m);let dados={fields:`${IG_COM},replies{${IG_COM}}`,limit:'50'},n=0;
+  for(;;){const j=await igGrafo(tipo,chave,'GET','/'+m+'/comments',dados),F=(j.data||[]).filter(c=>c&&c.id);for(const c of F){L.push(igCom(c,m));for(const r of c.replies?.data||[])if(r&&r.id)L.push(igCom(r,m,c.id))}
+   const depois=j.paging?.cursors?.after;if(!depois||!j.paging?.next||++n>=IG_FOLHAS||(F.length&&F.every(c=>(Date.parse(c.timestamp)||0)<de)))break;dados={...dados,after:String(depois)}}
+  lidos.push(m)}
+ return {comentarios:L.filter(c=>c.quando>=de&&/^\d{5,25}$/.test(c.id)),lidos}}
+// como a Meta recusou: decide se a automação tenta de novo, desiste ou avisa
+function igClasse(x){const r=x&&x.cru;if(!r)return x&&x.tipo==='rede'?'incerto':'falhou';const {st,c,s}=r;
+ if(c===190||st===401)return 'chave';if([4,17,32,613,80001,80002,80006].includes(c)||st===429)return 'limite';if(c===10&&[2534022,2018278].includes(s))return 'prazo';if(c===551)return 'destinatario';
+ if(c===3||c===10||(c>=200&&c<=299)||st===403)return 'permissao';if((c===100&&s===33)||st===404)return 'sumiu';if(c===1||c===2||st>=500)return 'incerto';return 'recusado'}
+const IG_PORQUE={chave:'A chave do Instagram venceu ou foi cancelada.',limite:'A Meta pediu uma pausa: muitas mensagens em pouco tempo.',prazo:'Passou o prazo que o Instagram dá para responder este comentário no direct.',destinatario:'Esta pessoa não pode receber mensagem agora.',
+ permissao:'A chave não tem permissão para isso. Confira instagram_manage_comments e instagram_manage_messages no aplicativo da Meta.',sumiu:'O comentário não existe mais.',incerto:'Não deu para saber se saiu. Confira no Instagram.',recusado:'A Meta recusou o pedido.',falhou:'Não deu para enviar.'};
+// A resposta no direct sai pela Página ligada à conta quando a chave enxerga a Página; senão, pela própria conta. O acesso da Página fica só na memória, por dez minutos.
+const igPag=new Map();
+async function igPagina(chave,conta){const k=crypto.createHash('sha256').update(chave+'|'+conta).digest('hex'),m=igPag.get(k);if(m&&m.ate>Date.now())return m.v;let v=null;
+ try{const j=await igGrafo('facebook',chave,'GET','/me/accounts',{fields:'id,access_token,instagram_business_account{id}',limit:'100'});const p=(j.data||[]).find(p=>p&&String(p.instagram_business_account?.id||'')===conta&&p.access_token);if(p)v={id:String(p.id),token:String(p.access_token)}}catch{}
+ igPag.set(k,{v,ate:Date.now()+6e5});return v}
+async function igDireto(tipo,chave,conta,corpo){if(tipo!=='instagram'){const p=await igPagina(chave,conta);if(p)try{return await igGrafo('facebook',p.token,'POST','/'+p.id+'/messages',corpo)}catch(x){if(!['permissao','sumiu','chave','recusado'].includes(igClasse(x)))throw x}}
+ return igGrafo(tipo,chave,'POST','/'+conta+'/messages',corpo)}
+// uma resposta por comentário: primeiro o direct; a resposta pública só sai se o direct saiu
+async function igResponde({chave,tipo,conta,comentario,dm,publico}){igTipo(tipo);igId(conta);igId(comentario);
+ if(typeof dm!=='string'||!dm.trim()||Buffer.byteLength(dm,'utf8')>IG_DM_BYTES||(publico!==undefined&&publico!==''&&(typeof publico!=='string'||publico.length>IG_PUB_MAX)))throw new ErroIG('Pedido inválido.','pedido',400);
+ const R={dm:null,publico:null},falha=x=>{const c=igClasse(x);return {ok:false,classe:c,erro:IG_PORQUE[c]||IG_PORQUE.falhou}};
+ try{const j=await igDireto(tipo,chave,conta,{recipient:{comment_id:comentario},message:{text:dm}});R.dm={ok:true,id:String(j.message_id||j.id||'').slice(0,200)}}catch(x){R.dm=falha(x);return R}
+ if(publico)try{const j=await igGrafo(tipo,chave,'POST','/'+comentario+'/replies',{message:publico});R.publico={ok:true,id:String(j.id||'')}}catch(x){R.publico=falha(x)}
+ return R}
+const IG_ROTAS={conta:igContas,teste:igTeste,cria:igCria,envia:igEnvia,estado:igEstado,publica:igPublica,posts:igPosts,comentarios:igComentarios,responde:igResponde};
 async function instagram(q,j){const nome=q.url.slice('/instagram/'.length),rota=Object.hasOwn(IG_ROTAS,nome)&&IG_ROTAS[nome];if(!rota)return j(404,{erro:'Não existe.'});
  const lim=nome==='envia'?MAX_IG:1e5;q.setEncoding('utf8');let b='';for await(const d of q){b+=d;if(b.length>lim)return j(413,{erro:nome==='envia'?`O vídeo passou de ${IG_MAX_MB} MB, o limite deste envio. Baixe o arquivo e publique pelo aplicativo do Instagram.`:'Pedido grande demais.',tipo:'tamanho'})}
  try{b=JSON.parse(b)}catch{return j(400,{erro:'Pedido inválido.'})}
  const ch=b&&b.chave;if(typeof ch!=='string'||!/^[\x21-\x7e]{20,1000}$/.test(ch))return j(400,{erro:'Cole a chave inteira, sem espaços nem quebras de linha.',tipo:'chave'});
  try{j(200,await rota(b))}catch(x){const e=x instanceof ErroIG?x:new ErroIG('O programa do sistema não conseguiu concluir o pedido ao Instagram.','interno',500);j(e.st,{erro:e.message.split(ch).join('[chave]'),tipo:e.tipo})}}
+/* ---------- Anúncios: os números do Meta Ads e do Google Ads, na conta da própria imobiliária ----------
+   Só leitura. As chaves chegam do navegador a cada pedido e não vão para disco nem para log. Não existe chave nossa embutida:
+   cada imobiliária usa o próprio acesso, como a Meta e o Google pedem para ferramenta que a pessoa baixa e liga na própria conta.
+   Meta: developers.facebook.com/docs/marketing-api/insights. Google: developers.google.com/google-ads/api/docs/start */
+class ErroAds extends Error{constructor(m,tipo='erro',st=502){super(m);this.tipo=tipo;this.st=st}}
+const AD_DATA=/^\d{4}-\d\d-\d\d$/, adDatas=({de,ate})=>{if(!AD_DATA.test(de)||!AD_DATA.test(ate)||de>ate||(Date.parse(ate)-Date.parse(de))/864e5>92)throw new ErroAds('Período inválido.','pedido',400);return {de,ate}};
+const num=x=>{const n=+x;return Number.isFinite(n)?n:0};
+// --- Meta Ads ---
+const MT_GRAFO=(process.env.MT_GRAFO||IG_GRAFO).replace(/\/+$/,'');
+function mtErro(st,e={}){const c=+e.code||0,m=String(e.message||'');
+ if(c===190||st===401)return new ErroAds('A chave do Meta Ads venceu ou foi cancelada. Gere outra e conecte de novo.','chave');
+ if([4,17,32,613,80000,80004].includes(c)||st===429)return new ErroAds('A Meta pediu uma pausa: foram muitas consultas em pouco tempo. Espere cinco minutos e atualize.','pausa');
+ if(c===3||c===10||c===200||(c>=200&&c<300)||c===273||c===294||st===403)return new ErroAds('A chave não tem permissão para ler esta conta de anúncios. Ela precisa da permissão ads_read e de acesso à conta.','permissao');
+ if(c===100)return new ErroAds('A Meta não achou esta conta de anúncios. Confira o número da conta.','conta');
+ return new ErroAds('A Meta respondeu com erro: '+(m||'sem detalhe').slice(0,180),'meta')}
+async function mtGrafo(chave,caminho,dados){let r;try{r=await fetch(MT_GRAFO+'/'+IG_VERSAO+caminho+'?'+new URLSearchParams(dados),{headers:{authorization:'Bearer '+chave},redirect:'error',signal:AbortSignal.timeout(40000)})}catch{throw new ErroAds('Sem resposta da Meta. Confira a internet e tente de novo.','rede')}
+ const j=await r.json().catch(()=>({}));if(!r.ok||j.error)throw mtErro(r.status,j.error);return j}
+const mtConta=x=>{const m=/^(?:act_)?(\d{5,20})$/.exec(String(x||'').trim());if(!m)throw new ErroAds('Confira o número da conta de anúncios: são só algarismos.','conta',400);return 'act_'+m[1]};
+const mtCapa=u=>IG_CDN.test(u||'')?u:'';
+// o que conta como resultado para uma imobiliária: conversa iniciada e cadastro (lead)
+function mtAcoes(L){const v=t=>num((Array.isArray(L)?L:[]).find(a=>a&&a.action_type===t)?.value);
+ return {conversas:v('onsite_conversion.messaging_conversation_started_7d'),leads:v('lead')||v('onsite_conversion.lead_grouped')+v('offsite_conversion.fb_pixel_lead')}}
+const mtLinha=x=>({gasto:num(x.spend),impressoes:num(x.impressions),alcance:num(x.reach),cliques:num(x.inline_link_clicks)||num(x.clicks),...mtAcoes(x.actions)});
+async function mtContas({chave}){const j=await mtGrafo(chave,'/me/adaccounts',{fields:'account_id,name,currency,timezone_name,account_status',limit:'100'});
+ return {contas:(j.data||[]).filter(c=>c&&/^\d{5,20}$/.test(String(c.account_id))).map(c=>({id:String(c.account_id),nome:String(c.name||'').slice(0,80),moeda:String(c.currency||'').slice(0,3),fuso:String(c.timezone_name||'').slice(0,40),ativa:+c.account_status===1}))}}
+async function mtNumeros(b){const {chave}=b,conta=mtConta(b.conta),{de,ate}=adDatas(b),tr=JSON.stringify({since:de,until:ate}),ins=(extra)=>mtGrafo(chave,'/'+conta+'/insights',{time_range:tr,limit:'500',use_unified_attribution_setting:'true',...extra});
+ const info=await mtGrafo(chave,'/'+conta,{fields:'name,currency,timezone_name'});
+ const [dia,camp,lista,ads,criativos]=await Promise.all([
+  ins({level:'account',time_increment:'1',fields:'spend,impressions,reach,clicks,inline_link_clicks,actions'}),
+  ins({level:'campaign',fields:'campaign_id,campaign_name,spend,impressions,reach,clicks,inline_link_clicks,actions'}),
+  mtGrafo(chave,'/'+conta+'/campaigns',{fields:'id,name,objective,status,effective_status,daily_budget,lifetime_budget',limit:'200'}),
+  ins({level:'ad',fields:'ad_id,ad_name,campaign_name,spend,impressions,clicks,inline_link_clicks,actions',sort:'spend_descending',limit:'50'}),
+  mtGrafo(chave,'/'+conta+'/ads',{fields:'id,effective_status,creative{thumbnail_url}',limit:'200',thumbnail_width:'120',thumbnail_height:'120'}).catch(()=>({data:[]}))]);
+ const est=new Map((lista.data||[]).map(c=>[String(c.id),c])),cr=new Map((criativos.data||[]).map(a=>[String(a.id),a]));
+ return {plataforma:'meta',conta:{id:conta.slice(4),nome:String(info.name||'').slice(0,80),moeda:String(info.currency||'BRL').slice(0,3),fuso:String(info.timezone_name||'').slice(0,40)},de,ate,
+  dias:(dia.data||[]).filter(d=>AD_DATA.test(d.date_start||'')).map(d=>({dia:d.date_start,...mtLinha(d)})),
+  campanhas:(camp.data||[]).map(c=>{const e=est.get(String(c.campaign_id))||{};return {id:String(c.campaign_id||''),nome:String(c.campaign_name||'').slice(0,120),estado:String(e.effective_status||'').slice(0,30),objetivo:String(e.objective||'').slice(0,40),orcamento:num(e.daily_budget)/100,...mtLinha(c)}}),
+  anuncios:(ads.data||[]).map(a=>{const e=cr.get(String(a.ad_id))||{};return {id:String(a.ad_id||''),nome:String(a.ad_name||'').slice(0,120),campanha:String(a.campaign_name||'').slice(0,120),estado:String(e.effective_status||'').slice(0,30),capa:mtCapa(e.creative?.thumbnail_url),...mtLinha(a)}})}}
+// --- Google Ads ---
+const GG_AUTH=(process.env.GG_AUTH||'https://accounts.google.com/o/oauth2/v2/auth'), GG_TOKEN=(process.env.GG_TOKEN||'https://oauth2.googleapis.com/token'), GG_ADS=(process.env.GG_ADS||'https://googleads.googleapis.com').replace(/\/+$/,''), GG_VERSAO=process.env.GG_VERSAO||'v26', GG_ESCOPO='https://www.googleapis.com/auth/adwords';
+const GG_ID=/^[0-9]{6,20}-[a-z0-9]{8,60}\.apps\.googleusercontent\.com$/, GG_TXT=/^[\x21-\x7e]{10,600}$/, ggVolta=()=>`http://127.0.0.1:${PORTA}/anuncios/google/volta`;
+const ggCliente=b=>{if(typeof b.id!=='string'||!GG_ID.test(b.id)||typeof b.segredo!=='string'||!GG_TXT.test(b.segredo))throw new ErroAds('Confira o ID do cliente e a chave secreta: copie os dois do console do Google, inteiros.','cliente',400);return b};
+const ggIdConta=x=>{const m=String(x||'').replace(/-/g,'');if(!/^\d{6,12}$/.test(m))throw new ErroAds('Conta inválida.','pedido',400);return m};
+// A entrada acontece no navegador da pessoa, no site do Google, e volta sozinha para este computador (127.0.0.1). Uma entrada por vez, com prazo de dez minutos.
+let ggEntrada=null;
+function ggEntrar(b){ggCliente(b);const estado=crypto.randomBytes(24).toString('base64url'),prova=crypto.randomBytes(48).toString('base64url');ggEntrada={estado,prova,id:b.id,segredo:b.segredo,ate:Date.now()+6e5,fim:null};
+ return {estado,link:GG_AUTH+'?'+new URLSearchParams({client_id:b.id,redirect_uri:ggVolta(),response_type:'code',scope:GG_ESCOPO,access_type:'offline',prompt:'consent',state:estado,code_challenge:crypto.createHash('sha256').update(prova).digest('base64url'),code_challenge_method:'S256'})}}
+async function ggVoltou(u){const E=ggEntrada,pag=(t,x)=>`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>${t}</title><body style="font:16px/1.5 -apple-system,Segoe UI,sans-serif;max-width:480px;margin:15vh auto;padding:0 24px;color:#0b1b36"><h1 style="font-size:22px">${t}</h1><p>${x}</p></body></html>`;
+ if(!E||E.fim||Date.now()>E.ate||u.searchParams.get('state')!==E.estado)return pag('Esta entrada não vale mais','Volte ao estúdio e clique em Entrar com o Google de novo.');
+ const cod=u.searchParams.get('code');if(!cod||u.searchParams.get('error')){E.fim={erro:'A entrada foi cancelada no Google.'};return pag('Entrada cancelada','Você pode fechar esta aba e voltar ao estúdio.')}
+ try{const r=await fetch(GG_TOKEN,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',code:cod,client_id:E.id,client_secret:E.segredo,redirect_uri:ggVolta(),code_verifier:E.prova}),redirect:'error',signal:AbortSignal.timeout(30000)}),j=await r.json().catch(()=>({}));
+  if(!r.ok||typeof j.refresh_token!=='string'){E.fim={erro:j.error==='invalid_client'?'O Google não reconheceu o ID do cliente ou a chave secreta.':'O Google não concluiu a entrada. Tente de novo.'};return pag('Não deu para concluir',E.fim.erro+' Volte ao estúdio.')}
+  E.fim={renova:j.refresh_token};return pag('Pronto','O estúdio já está ligado ao seu Google Ads. Você pode fechar esta aba e voltar ao estúdio.')}
+ catch{E.fim={erro:'Sem resposta do Google. Confira a internet e tente de novo.'};return pag('Não deu para concluir','Sem resposta do Google. Volte ao estúdio e tente de novo.')}}
+// a tela pergunta se a entrada terminou; a chave de renovação é entregue uma vez e esquecida aqui
+function ggEspera({estado}){const E=ggEntrada;if(!E||E.estado!==estado)return {fim:true,erro:'Esta entrada não vale mais. Clique em Entrar com o Google de novo.'};if(!E.fim)return Date.now()>E.ate?(ggEntrada=null,{fim:true,erro:'O prazo da entrada acabou. Tente de novo.'}):{fim:false};ggEntrada=null;return {fim:true,...E.fim}}
+const ggAcessos=new Map();   // acesso de curta duração, só na memória
+async function ggAcesso(b){ggCliente(b);if(typeof b.renova!=='string'||!GG_TXT.test(b.renova))throw new ErroAds('Entre com o Google de novo.','chave',401);const k=crypto.createHash('sha256').update(b.id+'|'+b.renova).digest('hex'),m=ggAcessos.get(k);if(m&&m.ate>Date.now())return m.v;let r,j;
+ try{r=await fetch(GG_TOKEN,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:b.renova,client_id:b.id,client_secret:b.segredo}),redirect:'error',signal:AbortSignal.timeout(30000)});j=await r.json().catch(()=>({}))}catch{throw new ErroAds('Sem resposta do Google. Confira a internet e tente de novo.','rede')}
+ if(!r.ok||typeof j.access_token!=='string')throw new ErroAds(j.error==='invalid_grant'?'A entrada no Google venceu ou foi retirada. Entre com o Google de novo.':'O Google não renovou o acesso. Entre de novo.','chave',401);
+ ggAcessos.set(k,{v:j.access_token,ate:Date.now()+Math.max(60,(+j.expires_in||3600)-300)*1000});return j.access_token}
+function ggErro(st,j){const t=JSON.stringify(j||{}).slice(0,4000);
+ if(/CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION|DEVELOPER_TOKEN_NOT_APPROVED/.test(t))return new ErroAds('O seu projeto no Google ainda está no nível de teste, que não lê conta de verdade. No console do Google, em Google Ads API, peça o acesso Explorer e tente de novo quando for aprovado.','nivel',403);
+ if(/SERVICE_DISABLED|API has not been used|is disabled/.test(t))return new ErroAds('A Google Ads API ainda não está ativada no seu projeto do Google. Ative no console e tente de novo.','api',403);
+ if(/USER_PERMISSION_DENIED|CUSTOMER_NOT_ENABLED|NOT_ADS_USER/.test(t))return new ErroAds('Esta conta do Google não tem acesso a esta conta do Google Ads, ou a conta está desativada.','permissao',403);
+ if(/RESOURCE_EXHAUSTED|RATE_EXCEEDED/.test(t)||st===429)return new ErroAds('O Google pediu uma pausa: o limite de consultas do dia ou do minuto foi atingido. Tente mais tarde.','pausa');
+ if(st===401||/UNAUTHENTICATED|OAUTH_TOKEN/.test(t))return new ErroAds('A entrada no Google venceu. Entre com o Google de novo.','chave',401);
+ return new ErroAds('O Google respondeu com erro: '+String(j?.error?.message||(Array.isArray(j)&&j[0]?.error?.message)||'sem detalhe').slice(0,180),'google')}
+async function ggChama(acesso,metodo,caminho,corpo,login){let r;try{r=await fetch(GG_ADS+'/'+GG_VERSAO+caminho,{method:metodo,headers:{authorization:'Bearer '+acesso,...(corpo?{'content-type':'application/json'}:{}),...(login?{'login-customer-id':login}:{})},body:corpo?JSON.stringify(corpo):undefined,redirect:'error',signal:AbortSignal.timeout(40000)})}catch{throw new ErroAds('Sem resposta do Google. Confira a internet e tente de novo.','rede')}
+ const j=await r.json().catch(()=>({}));if(!r.ok||j.error||(Array.isArray(j)&&j[0]?.error))throw ggErro(r.status,j);return j}
+const ggBusca=async(acesso,conta,login,query)=>{const j=await ggChama(acesso,'POST',`/customers/${conta}/googleAds:searchStream`,{query},login);return (Array.isArray(j)?j:[j]).flatMap(x=>x.results||[])};
+async function ggContas(b){const acesso=await ggAcesso(b),j=await ggChama(acesso,'GET','/customers:listAccessibleCustomers'),ids=(j.resourceNames||[]).map(n=>String(n).split('/')[1]).filter(x=>/^\d{6,12}$/.test(x)).slice(0,15),L=[];
+ for(const id of ids){let c;try{c=(await ggBusca(acesso,id,'','SELECT customer.id, customer.descriptive_name, customer.currency_code, customer.time_zone, customer.manager FROM customer LIMIT 1'))[0]?.customer}catch{continue}if(!c)continue;
+  if(!c.manager){L.push({id,login:'',nome:String(c.descriptiveName||'').slice(0,80),moeda:String(c.currencyCode||'').slice(0,3),fuso:String(c.timeZone||'').slice(0,40)});continue}
+  // conta de administrador: as contas que ela administra, um nível abaixo
+  try{for(const x of await ggBusca(acesso,id,id,'SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, customer_client.time_zone, customer_client.manager, customer_client.level FROM customer_client WHERE customer_client.level = 1 AND customer_client.status = \'ENABLED\' LIMIT 50')){const k=x.customerClient||{};if(!k.manager&&/^\d{6,12}$/.test(String(k.id)))L.push({id:String(k.id),login:id,nome:String(k.descriptiveName||'').slice(0,80),moeda:String(k.currencyCode||'').slice(0,3),fuso:String(k.timeZone||'').slice(0,40)})}}catch{}}
+ return {contas:L.filter((c,i)=>L.findIndex(o=>o.id===c.id)===i)}}
+const ggLinha=m=>({gasto:num(m?.costMicros)/1e6,impressoes:num(m?.impressions),cliques:num(m?.clicks),conversoes:Math.round(num(m?.conversions)*100)/100});
+async function ggNumeros(b){const acesso=await ggAcesso(b),conta=ggIdConta(b.conta),login=b.login?ggIdConta(b.login):'',{de,ate}=adDatas(b),onde=`segments.date BETWEEN '${de}' AND '${ate}'`,M='metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions';
+ const [info,dia,camp,ads]=await Promise.all([ggBusca(acesso,conta,login,'SELECT customer.descriptive_name, customer.currency_code, customer.time_zone FROM customer LIMIT 1'),
+  ggBusca(acesso,conta,login,`SELECT segments.date, ${M} FROM customer WHERE ${onde} ORDER BY segments.date`),
+  ggBusca(acesso,conta,login,`SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, ${M} FROM campaign WHERE ${onde} AND campaign.status != 'REMOVED' ORDER BY metrics.cost_micros DESC LIMIT 200`),
+  ggBusca(acesso,conta,login,`SELECT ad_group_ad.ad.id, ad_group_ad.ad.name, ad_group_ad.ad.type, ad_group_ad.ad.responsive_search_ad.headlines, ad_group_ad.status, campaign.name, ad_group.name, ${M} FROM ad_group_ad WHERE ${onde} AND ad_group_ad.status != 'REMOVED' ORDER BY metrics.cost_micros DESC LIMIT 50`).catch(()=>[])]),c=info[0]?.customer||{};
+ return {plataforma:'google',conta:{id:conta,nome:String(c.descriptiveName||'').slice(0,80),moeda:String(c.currencyCode||'BRL').slice(0,3),fuso:String(c.timeZone||'').slice(0,40)},de,ate,
+  dias:dia.filter(d=>AD_DATA.test(d.segments?.date||'')).map(d=>({dia:d.segments.date,...ggLinha(d.metrics)})),
+  campanhas:camp.map(x=>({id:String(x.campaign?.id||''),nome:String(x.campaign?.name||'').slice(0,120),estado:String(x.campaign?.status||'').slice(0,30),objetivo:String(x.campaign?.advertisingChannelType||'').slice(0,40),...ggLinha(x.metrics)})),
+  anuncios:ads.map(x=>{const a=x.adGroupAd?.ad||{},t=(a.responsiveSearchAd?.headlines||[]).map(h=>String(h.text||'')).filter(Boolean).slice(0,2).join(' · ');return {id:String(a.id||''),nome:String(a.name||t||'Anúncio '+(a.id||'')).slice(0,120),tipo:String(a.type||'').slice(0,40),campanha:String(x.campaign?.name||'').slice(0,120),grupo:String(x.adGroup?.name||'').slice(0,120),estado:String(x.adGroupAd?.status||'').slice(0,30),...ggLinha(x.metrics)}})}}
+const AD_ROTAS={'meta/contas':mtContas,'meta/numeros':mtNumeros,'google/entrar':ggEntrar,'google/espera':ggEspera,'google/contas':ggContas,'google/numeros':ggNumeros};
+async function anuncios(q,j){const nome=q.url.slice('/anuncios/'.length),rota=Object.hasOwn(AD_ROTAS,nome)&&AD_ROTAS[nome];if(!rota)return j(404,{erro:'Não existe.'});
+ q.setEncoding('utf8');let b='';for await(const d of q){b+=d;if(b.length>1e4)return j(413,{erro:'Pedido grande demais.'})}try{b=JSON.parse(b)}catch{return j(400,{erro:'Pedido inválido.'})}if(!b||typeof b!=='object')return j(400,{erro:'Pedido inválido.'});
+ if(nome.startsWith('meta/')&&(typeof b.chave!=='string'||!/^[\x21-\x7e]{20,1000}$/.test(b.chave)))return j(400,{erro:'Cole a chave inteira, sem espaços nem quebras de linha.',tipo:'chave'});
+ const segredos=[b.chave,b.segredo,b.renova].filter(x=>typeof x==='string'&&x.length>8);
+ try{j(200,await rota(b))}catch(x){const e=x instanceof ErroAds?x:new ErroAds('O programa do sistema não conseguiu concluir a consulta.','interno',500);j(e.st,{erro:segredos.reduce((t,s)=>t.split(s).join('[chave]'),e.message),tipo:e.tipo})}}
 /* O navegador grava o MP4 em pedaços (moof + mdat, "fragmentado"). O Instagram pede MP4 comum, com o índice (moov) na frente.
    Esta função remonta o arquivo sem recodificar: junta as amostras de todos os pedaços e escreve as tabelas de um MP4 comum.
    Devolve null quando o arquivo já é comum e lança erro quando não entende o arquivo (aí segue o original). */
@@ -268,13 +397,15 @@ function mp4Comum(B){
  monta(0);const moovN=monta(ftyp.length+monta(0).length+8),mdat=Buffer.alloc(8);mdat.writeUInt32BE(tam+8,0);mdat.write('mdat',4,'latin1');
  return Buffer.concat([ftyp,moovN,mdat,...ordem.map(b=>B.subarray(b.de,b.ate))])}
 let ocupado=false,medindo=false;
-const SEG={'x-content-type-options':'nosniff','x-frame-options':'DENY','referrer-policy':'no-referrer','content-security-policy':"default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self' data: blob: https://api.anthropic.com https://api.openai.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"};
+const SEG={'x-content-type-options':'nosniff','x-frame-options':'DENY','referrer-policy':'no-referrer','content-security-policy':"default-src 'self' 'unsafe-inline' data: blob:; img-src 'self' data: blob: https://*.cdninstagram.com https://*.fbcdn.net; connect-src 'self' data: blob: https://api.anthropic.com https://api.openai.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"};
 const sv=http.createServer(async(q,s)=>{const j=(c,o)=>{s.writeHead(c,{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...SEG});s.end(JSON.stringify(o))};
  if(!HOSTS.includes(q.headers.host))return j(403,{erro:'Só responde nesta máquina.'});
  if(q.method==='GET'&&(q.url==='/'||q.url.startsWith('/?'))){s.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store',...SEG});return fs.createReadStream(path.join(AQUI,'estudio.html')).pipe(s)}
+ if(q.method==='GET'&&q.url.startsWith('/anuncios/google/volta?')){const h=await ggVoltou(new URL(q.url,'http://127.0.0.1'));s.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store',...SEG});return s.end(h)}
  if(q.method==='GET'&&q.url==='/estado'){const og=q.headers.origin;if(og&&!HOSTS.some(h=>og===`http://${h}`))return j(403,{erro:'Pedido recusado.'});return j(200,await estado())}
  if(q.method!=='POST'||!HOSTS.some(h=>q.headers.origin===`http://${h}`)||!/^application\/json/.test(q.headers['content-type']||''))return j(403,{erro:'Pedido recusado.'});
  if(q.url.startsWith('/instagram/'))return instagram(q,j);
+ if(q.url.startsWith('/anuncios/'))return anuncios(q,j);
  q.setEncoding('utf8');let b='';for await(const d of q){b+=d;if(b.length>MAX)return j(413,{erro:'Pedido grande demais.'})} try{b=JSON.parse(b)}catch{return j(400,{erro:'Pedido inválido.'})}
  if(!IASOK.includes(b.ia))return j(400,{erro:'IA desconhecida.'});
  const conta=b.conta===undefined?'computador':b.conta,ch=b.ia+'/'+conta;

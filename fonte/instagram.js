@@ -48,7 +48,7 @@ const AIG={
   <ol style="margin:0;padding-left:22px;display:grid;gap:10px;line-height:1.45">
   <li>Confira se a sua conta do Instagram é profissional (Empresa ou Criador de conteúdo). Conta pessoal não publica por aplicativo.</li>
   <li>Entre em <a href="${IG_PAINEL}" target="_blank" rel="noopener" style="color:inherit">developers.facebook.com/apps</a> e crie um aplicativo com o caso de uso <b>Gerenciar mensagens e conteúdo no Instagram</b>, ligado ao portfólio empresarial da sua imobiliária.</li>
-  <li>No aplicativo, abra Casos de uso, Personalizar e a aba <b>Configuração da API com login unificado</b> (API setup with Unified login). Crie uma configuração e confira se a permissão <b>instagram_content_publish</b> está marcada.</li>
+  <li>No aplicativo, abra Casos de uso, Personalizar e a aba <b>Configuração da API com login unificado</b> (API setup with Unified login). Crie uma configuração e confira se a permissão <b>instagram_content_publish</b> está marcada. Para a automação de comentários, marque também <b>instagram_manage_comments</b> e <b>instagram_manage_messages</b>.</li>
   <li>Em <b>Gerar tokens de acesso</b> (Generate access tokens), adicione a sua conta como testadora do Instagram e aceite o convite no Instagram pelo navegador, em Configurações, Permissões de sites, Apps e sites, Convites para testador.</li>
   <li>Clique em <b>Gerar token</b>, copie a chave na hora, porque ela aparece uma vez só, e cole aqui embaixo.</li></ol>
   <p class="nota"><a href="${IG_DOC}" target="_blank" rel="noopener" style="color:inherit">Ver o passo a passo oficial da Meta</a>. A chave gerada pelo login do Facebook, com a conta ligada a uma Página, também serve.</p>
