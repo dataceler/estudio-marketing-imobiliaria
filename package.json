@@ -1,0 +1,102 @@
+{
+  "name": "estudio-marketing-imobiliaria",
+  "productName": "Estudio de Marketing",
+  "version": "1.0.0",
+  "description": "Estúdio de marketing da imobiliária: anúncios, posts, vídeos e fotos tratadas, no seu computador.",
+  "author": "Dataceler",
+  "license": "MIT",
+  "private": true,
+  "main": "app/principal.mjs",
+  "scripts": {
+    "app": "electron .",
+    "mac": "electron-builder --mac",
+    "win": "electron-builder --win",
+    "instaladores": "electron-builder --mac --win"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "br.com.dataceler.estudio-marketing",
+    "productName": "Estudio de Marketing",
+    "copyright": "Código aberto, licença MIT. Feito pela Dataceler.",
+    "directories": {
+      "output": "dist",
+      "buildResources": "app/recursos"
+    },
+    "files": [
+      "app/principal.mjs",
+      "servidor.mjs",
+      "estudio.html",
+      "LICENSE",
+      "package.json"
+    ],
+    "asar": true,
+    "electronLanguages": [
+      "pt-BR",
+      "pt_BR",
+      "en-US",
+      "en"
+    ],
+    "mac": {
+      "category": "public.app-category.business",
+      "icon": "app/recursos/icone.png",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "identity": "-",
+      "hardenedRuntime": false,
+      "artifactName": "Estudio-de-Marketing-${version}-mac.${ext}",
+      "extendInfo": {
+        "CFBundleDisplayName": "Estudio de Marketing",
+        "LSHasLocalizedDisplayName": true
+      },
+      "extraResources": [
+        {
+          "from": "app/recursos/mac",
+          "to": "."
+        }
+      ]
+    },
+    "dmg": {
+      "title": "Estúdio de Marketing"
+    },
+    "win": {
+      "icon": "app/recursos/icone.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Estudio-de-Marketing-${version}-windows.${ext}",
+      "executableName": "EstudioDeMarketing"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "language": "1046",
+      "installerLanguages": [
+        "pt_BR"
+      ],
+      "shortcutName": "Estúdio de Marketing",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true,
+      "uninstallDisplayName": "Estúdio de Marketing"
+    },
+    "toolsets": {
+      "nsis": "1.2.1",
+      "winCodeSign": "1.1.0"
+    }
+  }
+}

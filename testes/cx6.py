@@ -40,7 +40,7 @@ esac
 '''
 for n,t in [("falso-claude",FALSO_CLAUDE),("falso-codex",FALSO_CODEX)]:
     open(CASA+n,"w").write(t); os.chmod(CASA+n,0o755)
-COPIA=DADOS+"programas/node_modules/.bin"
+COPIA=DADOS+"programas/codex/bin"
 amb={"HOME":CASA,"PATH":os.path.dirname(shutil.which("node"))+":/usr/bin:/bin","PORTA":PORTA,"MKT_DADOS":DADOS,
      "MKT_BAIXA_CLAUDE":f'sleep 1.2; mkdir -p "$HOME/.local/bin" && cp "{CASA}falso-claude" "$HOME/.local/bin/claude"',
      "MKT_BAIXA_CHATGPT":f'sleep 0.6; if [ -f "$HOME/.deixa" ]; then mkdir -p "{COPIA}" && cp "{CASA}falso-codex" "{COPIA}/codex"; else exit 1; fi'}

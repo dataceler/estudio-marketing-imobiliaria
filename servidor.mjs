@@ -2,14 +2,35 @@
 // Serve o aplicativo nesta máquina e liga a assinatura da própria pessoa: chama o Claude Code ou o
 // Codex ORIGINAL, com a entrada que ela fez no programa oficial. Não lê nem guarda credencial:
 // a conta, o plano e o limite usado são perguntados ao próprio programa oficial.
-import http from 'node:http'; import {spawn} from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import http from 'node:http'; import {spawn,execFileSync} from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import zlib from 'node:zlib'; import crypto from 'node:crypto'; import {Readable} from 'node:stream';
 const PORTA=+(process.env.PORTA||5191), AQUI=import.meta.dirname, HOSTS=[`127.0.0.1:${PORTA}`,`localhost:${PORTA}`], MAX=12e6;
+const WIN=process.platform==='win32', EXE=WIN?'.exe':'', APP=process.env.MKT_APP==='1';   // APP: aberto pelo aplicativo instalado, sem terminal
 // Pasta do estúdio neste computador: as contas a mais (cada uma na sua pasta), a cópia própria dos programas oficiais e a última leitura de limite.
-const DADOS=process.env.MKT_DADOS||path.join(os.homedir(),'.estudio-marketing'), ARQ=path.join(DADOS,'contas.json'), PROGS_DIR=path.join(DADOS,'programas'), PROGS_BIN=path.join(PROGS_DIR,'node_modules','.bin');
-const env=Object.fromEntries(['HOME','PATH','USER','LANG','TMPDIR','SHELL'].filter(k=>process.env[k]).map(k=>[k,process.env[k]])); // sem chave de API: só a assinatura
-env.PATH=[PROGS_BIN,path.join(os.homedir(),'.local','bin'),env.PATH||'',path.dirname(process.execPath)].filter(Boolean).join(path.delimiter); // a cópia do estúdio vem primeiro; depois, o que a pessoa instalou
+const DADOS=process.env.MKT_DADOS||path.join(os.homedir(),'.estudio-marketing'), ARQ=path.join(DADOS,'contas.json'), PROGS_DIR=path.join(DADOS,'programas');
+const PROPRIO={claude:path.join(PROGS_DIR,'claude','claude'+EXE),chatgpt:path.join(PROGS_DIR,'codex','bin','codex'+EXE)};   // onde fica a cópia do estúdio
+// Sem chave de API: só a assinatura. No Windows o programa oficial precisa de mais variáveis do sistema para achar a pasta da pessoa.
+const AMB=WIN?['USERPROFILE','HOMEDRIVE','HOMEPATH','USERNAME','APPDATA','LOCALAPPDATA','PROGRAMDATA','ProgramFiles','ProgramFiles(x86)','ProgramW6432','SystemRoot','SystemDrive','windir','ComSpec','PATHEXT','TEMP','TMP','LANG','OS','PROCESSOR_ARCHITECTURE','NUMBER_OF_PROCESSORS']:['HOME','USER','LOGNAME','LANG','TMPDIR','SHELL'];
+const env=Object.fromEntries(AMB.filter(k=>process.env[k]).map(k=>[k,process.env[k]]));
+// Aberto pelo ícone (sem terminal), o Mac entrega um PATH curto, sem a pasta onde a pessoa instalou o Claude Code ou o Codex. Pergunta ao terminal dela qual é o PATH de verdade.
+function caminhoDoTerminal(){if(WIN||!APP)return '';try{const o=execFileSync(process.env.SHELL||'/bin/zsh',['-ilc','printf "\\n__MKT__%s__MKT__\\n" "$PATH"'],{timeout:4000,encoding:'utf8',stdio:['ignore','pipe','ignore'],env:{...process.env,DISABLE_AUTO_UPDATE:'true'}});return (/__MKT__(.*)__MKT__/.exec(o)||[])[1]||''}catch{return ''}}
+env.PATH=[...new Set([path.join(os.homedir(),'.local','bin'),...caminhoDoTerminal().split(path.delimiter),...(process.env.PATH||'').split(path.delimiter),...(APP?(WIN?[path.join(process.env.APPDATA||os.homedir(),'npm')]:['/opt/homebrew/bin','/usr/local/bin']):[path.dirname(process.execPath)])])].filter(Boolean).join(path.delimiter);
+// Onde está cada programa oficial: a cópia do estúdio vem primeiro; depois, o que a pessoa instalou. Sempre o arquivo do programa, nunca um comando montado em texto.
+const ARQUI=process.arch==='arm64'?'arm64':'x64', TRIPLO=WIN?(ARQUI==='arm64'?'aarch64':'x86_64')+'-pc-windows-msvc':'';
+const ehArq=f=>{try{return fs.statSync(f).isFile()}catch{return false}};
+// No Windows, quem instalou pelo npm tem só um atalho .cmd. O estúdio não roda atalho: procura o programa de verdade que o atalho chama.
+function atrasDoAtalho(nome,pastaDoAtalho){const r=path.join(pastaDoAtalho,'node_modules'),a=path.join(r,'@anthropic-ai'),o=path.join(r,'@openai');
+ const L=nome==='claude'?[path.join(a,'claude-code','node_modules','@anthropic-ai','claude-code-win32-'+ARQUI,'claude.exe'),path.join(a,'claude-code-win32-'+ARQUI,'claude.exe'),path.join(a,'claude-code','bin','claude.exe')]
+  :[path.join(o,'codex','node_modules','@openai','codex-win32-'+ARQUI,'vendor',TRIPLO,'bin','codex.exe'),path.join(o,'codex-win32-'+ARQUI,'vendor',TRIPLO,'bin','codex.exe')];
+ return L.find(f=>{try{return fs.statSync(f).size>1e6}catch{return false}})||''}
+const achados=new Map();
+function onde(nome){const m=achados.get(nome);if(m&&Date.now()-m.t<20000)return m.f;let f='';const pr=PROPRIO[nome==='codex'?'chatgpt':nome];
+ if(pr&&ehArq(pr))f=pr;else for(const d of env.PATH.split(path.delimiter)){if(ehArq(path.join(d,nome+EXE))){f=path.join(d,nome+EXE);break}if(WIN&&ehArq(path.join(d,nome+'.cmd'))&&(f=atrasDoAtalho(nome,d)))break}
+ achados.set(nome,{t:Date.now(),f});return f}
+const vivos=new Set(), mata=p=>{try{if(WIN&&p.pid)spawn('taskkill',['/pid',String(p.pid),'/T','/F'],{stdio:'ignore',windowsHide:true}).on('error',()=>{});else p.kill('SIGTERM')}catch{}};
+// Abre um programa oficial pelo arquivo dele. Devolve null se ele não está neste computador.
+function abre(nome,args,o){const f=onde(nome);if(!f)return null;const p=spawn(f,args,{windowsHide:true,...o});vivos.add(p);const sai=()=>vivos.delete(p);p.on('close',sai);p.on('error',sai);return p}
 const vazio=()=>fs.mkdtempSync(path.join(os.tmpdir(),'mkt-'));
-function rodar(cmd,args,{entrada='',cwd=os.homedir(),limite=180000,amb=env}={}){return new Promise(ok=>{const p=spawn(cmd,args,{env:amb,cwd});let o='',e='';const t=setTimeout(()=>p.kill('SIGTERM'),limite);
+function rodar(cmd,args,{entrada='',cwd=os.homedir(),limite=180000,amb=env}={}){return new Promise(ok=>{let p;try{p=abre(cmd,args,{env:amb,cwd})}catch(x){return ok({c:-1,o:'',e:String(x.message)})}if(!p)return ok({c:-1,o:'',e:'O programa oficial não está neste computador.'});let o='',e='';const t=setTimeout(()=>mata(p),limite);
  p.stdout.on('data',d=>o+=d);p.stderr.on('data',d=>e+=d);p.on('error',x=>{clearTimeout(t);ok({c:-1,o,e:String(x.message)})});p.on('close',c=>{clearTimeout(t);ok({c,o,e})});p.stdin.on('error',()=>{});p.stdin.end(entrada)})}
 
 /* Conexão pela assinatura, no molde de um gerenciador de provedores: o programa oficial é baixado por um clique,
@@ -26,8 +47,8 @@ const guarda=(ia,id,lim)=>{reg.limites[ia+'/'+id]=lim;grava()}, parada={};   // 
 let verMem=null,verT=0;
 async function versoes(){if(verMem&&Date.now()-verT<60000)return verMem;const [a,b]=await Promise.all([rodar('claude',['--version'],{limite:8000}),rodar('codex',['--version'],{limite:8000})]),v=r=>r.c===0?(/\d+\.\d+\.\d+/.exec(r.o)||[''])[0]:'';verT=Date.now();return verMem={claude:v(a),chatgpt:v(b)}}
 // O Codex tem um modo de conversa por linhas (app-server), ainda marcado como experimental: é por ele que vêm o e-mail, o plano e o limite usado.
-function codexApp(id,passos,limite=15000){return new Promise(ok=>{let p,feito=false;const fim=v=>{if(feito)return;feito=true;clearTimeout(t);try{p.kill('SIGTERM')}catch{}ok(v)},t=setTimeout(()=>fim(null),limite);
- try{p=spawn('codex',['app-server'],{env:ambDe('chatgpt',id),stdio:['pipe','pipe','ignore']})}catch{return fim(null)}let buf='',n=0;const esp=new Map();p.on('error',()=>fim(null));p.on('close',()=>fim(null));p.stdin.on('error',()=>{});
+function codexApp(id,passos,limite=15000){return new Promise(ok=>{let p,feito=false;const fim=v=>{if(feito)return;feito=true;clearTimeout(t);if(p)mata(p);ok(v)},t=setTimeout(()=>fim(null),limite);
+ try{p=abre('codex',['app-server'],{env:ambDe('chatgpt',id),stdio:['pipe','pipe','ignore']})}catch{}if(!p)return fim(null);let buf='',n=0;const esp=new Map();p.on('error',()=>fim(null));p.on('close',()=>fim(null));p.stdin.on('error',()=>{});
  p.stdout.on('data',d=>{buf+=d;let i;while((i=buf.indexOf('\n'))>=0){let m=null;try{m=JSON.parse(buf.slice(0,i))}catch{}buf=buf.slice(i+1);if(m&&m.id!=null&&esp.has(m.id)){esp.get(m.id)(m);esp.delete(m.id)}}});
  const pede=(method,params)=>new Promise(r=>{const i=++n;esp.set(i,m=>r(m.error?null:m.result));p.stdin.write(JSON.stringify({jsonrpc:'2.0',id:i,method,params})+'\n')});
  (async()=>{if(!await pede('initialize',{clientInfo:{name:'estudio-marketing',title:'Estúdio de marketing',version:'1.0.0'}}))return fim(null);p.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'initialized'})+'\n');fim(await passos(pede))})().catch(()=>fim(null))})}
@@ -44,22 +65,58 @@ async function infoConta(ia,id,fresco){const ch=ia+'/'+id,m=infoMem.get(ch),ent=
  infoMem.set(ch,{t:Date.now(),v});return v}
 async function estado(fresco){const [v,...R]=await Promise.all([versoes(),...IASOK.map(ia=>Promise.all(ids(ia).map(id=>infoConta(ia,id,fresco))))]),o={};
  IASOK.forEach((ia,n)=>{const vs=R[n],cs=ids(ia).map((id,k)=>{const ch=ia+'/'+id,x=vs[k];return {id,conta:x.conta,plano:x.plano,logada:x.logada,entrando:anda.login?.ch===ch,limite:x.logada?reg.limites[ch]||null:null,parada:parada[ch]>Date.now()?parada[ch]:null}}).filter(c=>c.logada||c.entrando||c.id!=='computador'),pri=cs.find(c=>c.logada),av=anda.aviso[ia]||null;delete anda.aviso[ia];
-  o[ia]={instalado:vs[0].instalado,versao:v[ia],origem:fs.existsSync(path.join(PROGS_BIN,PROG[ia]))?'estudio':'computador',contas:cs,assinatura:!!pri,plano:pri?.plano||null,conta:pri?.conta||null,entrando:anda.login?.ia===ia,link:anda.login?.ia===ia?anda.login.link:null,baixando:!!anda.baixa[ia]?.p,erroBaixa:anda.baixa[ia]?.erro||null,aviso:av}});return o}
+  o[ia]={instalado:vs[0].instalado,versao:v[ia],origem:onde(PROG[ia]).startsWith(PROGS_DIR+path.sep)?'estudio':'computador',contas:cs,assinatura:!!pri,plano:pri?.plano||null,conta:pri?.conta||null,entrando:anda.login?.ia===ia,link:anda.login?.ia===ia?anda.login.link:null,baixando:!!anda.baixa[ia]?.p,baixaPct:anda.baixa[ia]?.p?anda.baixa[ia].pct||0:null,erroBaixa:anda.baixa[ia]?.erro||null,aviso:av}});return o}
 const tira=(ia,id)=>{reg[ia]=reg[ia].filter(c=>c.id!==id);delete reg.limites[ia+'/'+id];delete parada[ia+'/'+id];grava();infoMem.delete(ia+'/'+id);try{fs.rmSync(pasta(ia,id),{recursive:true,force:true})}catch{}};
 async function sai(ia,id){if(id==='computador')return;await rodar(PROG[ia],ia==='claude'?['auth','logout']:['logout'],{limite:15000,amb:ambDe(ia,id)});tira(ia,id)}   // a conta deste computador é da pessoa: o estúdio nunca sai dela
-const fimLogin=()=>{const L=anda.login;if(!L)return;anda.login=null;infoMem.delete(L.ch);try{L.p.kill('SIGTERM')}catch{}if(L.nova)tira(L.ia,L.id)};
+const fimLogin=()=>{const L=anda.login;if(!L)return;anda.login=null;infoMem.delete(L.ch);mata(L.p);if(L.nova)tira(L.ia,L.id)};
 const LINK=/https:\/\/(?:claude\.ai|claude\.com|platform\.claude\.com|auth\.openai\.com|chatgpt\.com)\/[^\s"'<>\x1b]+/;
 // MKT_ACEITA_REPETIDA só existe para o roteiro de teste com conta real (testes/cr6.py), que entra duas vezes com a mesma conta.
 async function confere(L){const v=await infoConta(L.ia,L.id,true);if(L.id==='computador')return;if(!v.logada){if(L.nova)tira(L.ia,L.id);return}
  if(v.conta&&!process.env.MKT_ACEITA_REPETIDA)for(const o of ids(L.ia))if(o!==L.id){const x=await infoConta(L.ia,o);if(x.logada&&x.conta===v.conta){await sai(L.ia,L.id);anda.aviso[L.ia]='Essa conta já estava na lista. Para adicionar outra, saia dela no navegador e entre com a outra.';return}}}
 function entrar(ia,id,{nova=false,email=''}={}){fimLogin();const ch=ia+'/'+id;if(id!=='computador')fs.mkdirSync(pasta(ia,id),{recursive:true,mode:0o700});infoMem.delete(ch);
- const p=spawn(PROG[ia],ia==='claude'?['auth','login','--claudeai',...(email?['--email',email]:[])]:['login'],{env:ambDe(ia,id),stdio:['ignore','pipe','pipe']}),L=anda.login={ia,id,ch,p,link:null,nova};
+ const p=abre(PROG[ia],ia==='claude'?['auth','login','--claudeai',...(email?['--email',email]:[])]:['login'],{env:ambDe(ia,id),stdio:['ignore','pipe','pipe']});if(!p)throw Error('sem programa');const L=anda.login={ia,id,ch,p,link:null,nova};
  const le=d=>{const m=LINK.exec(String(d));if(m&&!L.link&&/redirect_uri=http%3A%2F%2F(?:localhost|127\.0\.0\.1)/i.test(m[0]))L.link=m[0]}; // só o endereço que volta sozinho para este computador
- p.stdout.on('data',le);p.stderr.on('data',le);const fim=async()=>{if(anda.login!==L||L.fim)return;L.fim=true;infoMem.delete(ch);await confere(L).catch(()=>{});if(anda.login===L)anda.login=null};p.on('error',fim);p.on('close',fim);setTimeout(()=>{if(anda.login!==L||L.fim)return;L.fim=true;try{p.kill('SIGTERM')}catch{}infoMem.delete(ch);confere(L).catch(()=>{}).then(()=>{if(anda.login===L)anda.login=null})},300000).unref()}   // enquanto confere a conta, a tela ainda mostra a entrada em andamento; no fim do prazo, a conta que entrou fica
-// Baixar: cópia própria do programa oficial, do pacote publicado pela Anthropic ou pela OpenAI, dentro da pasta do estúdio. Nada é instalado no resto do computador.
-function baixar(ia){if(anda.baixa[ia]?.p)return;const proprio=process.env['MKT_BAIXA_'+ia.toUpperCase()];let p;try{fs.mkdirSync(PROGS_DIR,{recursive:true,mode:0o700});p=proprio?spawn('/bin/sh',['-c',proprio],{env,cwd:os.homedir(),stdio:'ignore'}):spawn('npm',['install','--prefix',PROGS_DIR,'--no-fund','--no-audit','--loglevel=error',PACOTE[ia]],{env,cwd:PROGS_DIR,stdio:'ignore'})}catch{anda.baixa[ia]={erro:'Não deu para baixar o programa. Confira a internet e tente de novo.'};return}
- anda.baixa[ia]={p};const t=setTimeout(()=>{try{p.kill('SIGTERM')}catch{}},600000);t.unref();let feito=false;
- const fim=async()=>{if(feito)return;feito=true;clearTimeout(t);verMem=null;infoMem.clear();anda.baixa[ia]={};const e=await estado(true);if(!e[ia].instalado)anda.baixa[ia]={erro:'Não deu para baixar o programa. Confira a internet e tente de novo.'}};p.on('error',fim);p.on('close',fim)}
+ p.stdout.on('data',le);p.stderr.on('data',le);const fim=async()=>{if(anda.login!==L||L.fim)return;L.fim=true;infoMem.delete(ch);await confere(L).catch(()=>{});if(anda.login===L)anda.login=null};p.on('error',fim);p.on('close',fim);setTimeout(()=>{if(anda.login!==L||L.fim)return;L.fim=true;mata(p);infoMem.delete(ch);confere(L).catch(()=>{}).then(()=>{if(anda.login===L)anda.login=null})},300000).unref()}   // enquanto confere a conta, a tela ainda mostra a entrada em andamento; no fim do prazo, a conta que entrou fica
+/* Baixar: cópia própria do programa oficial, dentro da pasta do estúdio. Nada é instalado no resto do computador e não precisa de Node nem de npm.
+   O estúdio pergunta ao registro público onde a Anthropic e a OpenAI publicam (registry.npmjs.org) qual é a versão atual para este sistema,
+   baixa o pacote, confere a assinatura de conteúdo (sha512) que o registro informa e só então põe o programa no lugar. */
+const REGISTRO=(process.env.MKT_REGISTRO||'https://registry.npmjs.org').replace(/\/+$/,''), SIS={darwin:'darwin',win32:'win32',linux:'linux'}[process.platform]+'-'+ARQUI;
+const TRIPLO_CODEX={'darwin-arm64':'aarch64-apple-darwin','darwin-x64':'x86_64-apple-darwin','win32-x64':'x86_64-pc-windows-msvc','win32-arm64':'aarch64-pc-windows-msvc','linux-x64':'x86_64-unknown-linux-musl','linux-arm64':'aarch64-unknown-linux-musl'}[SIS];
+const VERSAO_OK=/^\d+\.\d+\.\d+[\w.\-]*$/;
+async function doRegistro(cam,sinal){const r=await fetch(REGISTRO+cam,{redirect:'error',signal:sinal,headers:{accept:'application/json'}});if(!r.ok)throw Error('registro '+r.status);return r.json()}
+async function pacoteDe(ia,sinal){let m,p;
+ if(ia==='claude'){m=await doRegistro('/@anthropic-ai/claude-code/latest',sinal);if(!VERSAO_OK.test(m.version))throw Error('versão');p=await doRegistro(`/@anthropic-ai/claude-code-${SIS}/${m.version}`,sinal)}
+ else{m=await doRegistro('/@openai/codex/latest',sinal);const d=/^npm:@openai\/codex@(.+)$/.exec(m.optionalDependencies?.['@openai/codex-'+SIS]||'');if(!d||!VERSAO_OK.test(d[1]))throw Error('sem pacote para este sistema');p=await doRegistro('/@openai/codex/'+d[1],sinal)}
+ const url=String(p.dist?.tarball||''),sri=/^sha512-([A-Za-z0-9+/]{86}==)$/.exec(p.dist?.integrity||'');if(!url.startsWith(REGISTRO+'/')||!sri)throw Error('pacote sem assinatura de conteúdo');return {url,sha:sri[1],versao:m.version}}
+// Lê um arquivo .tar em fluxo e grava só o que "destino" aceitar. Nunca segue atalho nem sai da pasta.
+async function desempacota(fonte,destino){let sobra=Buffer.alloc(0),falta=0,pula=0,fh=null,longo=null,extra={};const pad=n=>(512-n%512)%512,txt=(h,a,n)=>{const f=h.subarray(a,a+n),z=f.indexOf(0);return f.toString('utf8',0,z<0?n:z)};let mem=null,memTipo='';
+ try{for await(const d of fonte){sobra=sobra.length?Buffer.concat([sobra,d]):d;
+  for(;;){if(falta>0){const n=Math.min(falta,sobra.length);if(!n)break;const c=sobra.subarray(0,n);if(fh)await fh.write(c);else if(mem)mem.push(Buffer.from(c));sobra=sobra.subarray(n);falta-=n;if(falta)break;
+     if(fh){await fh.close();fh=null}if(mem){const t=Buffer.concat(mem).toString('utf8');mem=null;if(memTipo==='L')longo=t.replace(/\0+$/,'');else for(const m of t.matchAll(/\d+ ([^=\n]+)=([^\n]*)\n/g))extra[m[1]]=m[2]}continue}
+   if(pula>0){const n=Math.min(pula,sobra.length);if(!n)break;sobra=sobra.subarray(n);pula-=n;if(pula)break;continue}
+   if(sobra.length<512)break;const h=sobra.subarray(0,512);sobra=sobra.subarray(512);if(h.every(b=>!b))continue;
+   const tipo=String.fromCharCode(h[156]||48);let tam=parseInt(txt(h,124,12).trim()||'0',8),nome=txt(h,0,100);if(txt(h,257,5)==='ustar'&&txt(h,345,155))nome=txt(h,345,155)+'/'+nome;const modo=parseInt(txt(h,100,8).trim()||'0',8);
+   if(!Number.isFinite(tam)||tam<0)throw Error('pacote corrompido');
+   if(tipo==='x'||tipo==='L'){if(tam>1e6)throw Error('pacote corrompido');mem=[];memTipo=tipo;falta=tam;pula=pad(tam);if(!tam){mem=null}continue}
+   if(tipo==='g'){pula=tam+pad(tam);continue}
+   if(longo){nome=longo;longo=null}if(extra.path){nome=extra.path}if(extra.size)tam=+extra.size;extra={};
+   const alvo=tipo==='0'?destino(nome):null;
+   if(!alvo){pula=tam+pad(tam);continue}
+   fs.mkdirSync(path.dirname(alvo),{recursive:true});fh=await fs.promises.open(alvo,'w',modo&0o111?0o755:0o644);falta=tam;pula=pad(tam);if(!tam){await fh.close();fh=null}}}
+  if(falta||fh)throw Error('pacote incompleto')}finally{if(fh)await fh.close().catch(()=>{})}}
+// Do pacote, o estúdio guarda só o programa: no Claude Code é um arquivo; no Codex é a pasta do sistema, com as peças que ele procura ao lado.
+function destinoDe(ia,raiz){const base=ia==='claude'?'package/':`package/vendor/${TRIPLO_CODEX}/`;return nome=>{if(!nome.startsWith(base))return null;const r=nome.slice(base.length);if(!r||r.split('/').some(x=>!x||x==='.'||x==='..')||/[\\:\0]/.test(r))return null;
+  if(ia==='claude'&&r!=='claude'+EXE)return null;return path.join(raiz,...r.split('/'))}}
+async function baixa(ia,st,sinal){const nome=ia==='claude'?'claude':'codex',final=path.join(PROGS_DIR,nome),tmp=path.join(PROGS_DIR,'.baixando-'+nome);fs.mkdirSync(PROGS_DIR,{recursive:true,mode:0o700});fs.rmSync(tmp,{recursive:true,force:true});
+ try{const {url,sha}=await pacoteDe(ia,sinal),r=await fetch(url,{redirect:'error',signal:sinal});if(!r.ok||!r.body)throw Error('pacote '+r.status);
+  const total=+r.headers.get('content-length')||0,h=crypto.createHash('sha512'),gz=zlib.createGunzip({chunkSize:1<<20}),origem=Readable.fromWeb(r.body);let veio=0;
+  origem.on('data',d=>{h.update(d);veio+=d.length;if(total)st.pct=Math.min(99,Math.floor(veio*100/total))});origem.on('error',e=>gz.destroy(e));origem.pipe(gz);
+  await desempacota(gz,destinoDe(ia,tmp));if(h.digest('base64')!==sha)throw Error('o pacote não confere com a assinatura do registro');
+  if(!ehArq(path.join(tmp,...(ia==='claude'?['claude'+EXE]:['bin','codex'+EXE]))))throw Error('o pacote veio sem o programa');
+  for(let n=0;;n++){try{fs.rmSync(final,{recursive:true,force:true});fs.renameSync(tmp,final);break}catch(x){if(n>4)throw x;await new Promise(r=>setTimeout(r,400))}}}finally{fs.rmSync(tmp,{recursive:true,force:true})}}
+function baixar(ia){if(anda.baixa[ia]?.p)return;const proprio=process.env['MKT_BAIXA_'+ia.toUpperCase()],ctl=new AbortController(),st=anda.baixa[ia]={p:ctl,pct:0},t=setTimeout(()=>ctl.abort(),900000);t.unref();   // MKT_BAIXA_*: só os roteiros de teste, que trocam o download por um comando
+ const feito=proprio?new Promise(ok=>{const p=spawn('/bin/sh',['-c',proprio],{env,cwd:os.homedir(),stdio:'ignore'});p.on('error',ok);p.on('close',ok);ctl.signal.addEventListener('abort',()=>mata(p))}):baixa(ia,st,ctl.signal).catch(()=>{});
+ feito.then(async()=>{clearTimeout(t);verMem=null;infoMem.clear();achados.clear();anda.baixa[ia]={};const e=await estado(true);if(!e[ia].instalado)anda.baixa[ia]={erro:'Não deu para baixar o programa. Confira a internet e tente de novo.'}})}
 // grava as imagens (data URI JPEG ou PNG) na pasta temporária e devolve os nomes
 const lidas=L=>(Array.isArray(L)?L:[]).slice(0,12).map(u=>{const m=typeof u==='string'&&/^data:image\/(jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(u);if(!m)throw Error('Imagem inválida.');return {tipo:m[1],dado:m[2]}});
 function imagens(cwd,L){return lidas(L).map((x,k)=>{const n=`foto-${k+1}.${x.tipo==='png'?'png':'jpg'}`;fs.writeFileSync(path.join(cwd,n),Buffer.from(x.dado,'base64'));return n})}
@@ -237,5 +294,8 @@ const sv=http.createServer(async(q,s)=>{const j=(c,o)=>{s.writeHead(c,{'content-
  ocupado=true;const t=Date.now();try{j(200,{...await pedeIA(b.ia,b),segundos:Math.round((Date.now()-t)/100)/10})}
  catch(x){j(x.st||502,{erro:x.st?x.message:'A IA não respondeu: '+x.message})}finally{ocupado=false}
 });
-sv.on('error',e=>{console.error(e.code==='EADDRINUSE'?`O sistema já está aberto. Abra http://127.0.0.1:${PORTA} no navegador.`:'Não deu para abrir o sistema: '+e.message);process.exit(1)});
-sv.listen(PORTA,'127.0.0.1',()=>console.log(`Estúdio de marketing aberto em http://127.0.0.1:${PORTA}`));
+// Pelo terminal, um erro ao abrir encerra o programa. O aplicativo instalado importa este arquivo, espera por "pronto" e decide o que mostrar.
+export const pronto=new Promise((ok,erro)=>{sv.on('error',e=>{if(APP)return erro(e);console.error(e.code==='EADDRINUSE'?`O sistema já está aberto. Abra http://127.0.0.1:${PORTA} no navegador.`:'Não deu para abrir o sistema: '+e.message);process.exit(1)});
+ sv.listen(PORTA,'127.0.0.1',()=>{if(!APP)console.log(`Estúdio de marketing aberto em http://127.0.0.1:${PORTA}`);ok({porta:PORTA})})});
+// Ao fechar o aplicativo: cancela a entrada e o download em andamento e encerra os programas oficiais que ainda estiverem rodando.
+export function fechar(){try{fimLogin()}catch{}for(const ia of IASOK)try{anda.baixa[ia]?.p?.abort()}catch{}for(const p of vivos)mata(p);try{sv.close()}catch{}}

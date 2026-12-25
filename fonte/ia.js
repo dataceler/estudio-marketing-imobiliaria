@@ -105,7 +105,7 @@ function telaUmaIA(k){const I=IAS[k],e=temPonte()?pe(k):null,on=S.con[k],modo=S.
   const bts=c.entrando?b('iaCancela','Cancelar'):(!c.logada?b('iaAssina','Entrar de novo','',x):(meu?est('ok','Em uso'):b('iaAssina','Usar',ass?'':'p',x))+b('iaLimite',med?'Medindo':'Atualizar','',x+(med?' disabled':'')))+(c.id!=='computador'?b('iaSai','Sair','',x):'');
   return lin(esc(rotulo(k,c)),tx,bts,anel(k,c))};
  const semConta=!e?lin('Assinatura','Funciona quando o estúdio é aberto pelo atalho "abrir" neste computador.',b('iaAssina','Entrar'))
-  :e.baixando?lin('Assinatura',`Baixando o ${prog}, o programa oficial da ${I.dono}. Costuma levar um minuto.`,`<span class="gira" role="status" aria-label="Baixando"></span>`)
+  :e.baixando?lin('Assinatura',`Baixando o ${prog}, o programa oficial da ${I.dono}. São uns 150 MB: leva de um a alguns minutos.${e.baixaPct?` Já veio ${e.baixaPct}%.`:''}`,`<span class="gira" role="status" aria-label="Baixando"></span>`)
   :!e.instalado?lin('Assinatura',`${e.erroBaixa?esc(e.erroBaixa)+' ':''}Falta o ${prog}, o programa oficial da ${I.dono}. O estúdio baixa uma cópia só dele, sem instalar nada no resto do computador.`,b('iaBaixa','Baixar','p'))
   :cs.length?'':lin('Assinatura',`Entre com a conta do ${I.n} que você já paga. A senha é digitada na página da ${I.dono}, não aqui.`,b('iaAssina','Entrar',on?'':'p'));
  const rev=ass&&nl>1?`<label class="pl"><span class="pt"><b>Revezar as contas</b><span class="nota">Quando a conta em uso chega perto do limite do plano, o estúdio passa para a próxima. Use só contas suas ou da sua empresa, e confira se o seu plano permite.</span></span><input type="checkbox" class="troca" data-iarev="${k}" ${S.ia.revezar[k]?'checked':''}></label>`:'';

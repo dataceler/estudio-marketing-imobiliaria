@@ -24,19 +24,42 @@ de ninguém no meio: os imóveis, as fotos e as peças ficam guardados só no ap
 Antes de liberar uma peça, o sistema confere se todo número veio da ficha, se o CRECI está no texto
 e se o contrato de intermediação está marcado.
 
-## Como abrir
+## Instalar
 
-**Do jeito mais simples:** abra o arquivo `estudio.html` no Chrome. Funciona sem instalar nada.
+O estúdio é um aplicativo de instalar, para Mac e para Windows. Não precisa de Node, de terminal
+nem de nenhum outro programa.
 
-**Com a assinatura do Claude ou do ChatGPT ligada:** é preciso ter o [Node.js](https://nodejs.org).
-O programa oficial da assinatura (Claude Code ou Codex) o próprio sistema baixa, se faltar. Depois:
+| Sistema | Arquivo | Como instalar |
+|---|---|---|
+| Mac (chip Apple ou Intel) | `Estudio-de-Marketing-1.0.0-mac.dmg` | Abra o arquivo e arraste o Estúdio de Marketing para a pasta Aplicativos |
+| Windows 10 ou 11, 64 bits | `Estudio-de-Marketing-1.0.0-windows.exe` | Dois cliques. Instala só para o seu usuário, sem pedir senha de administrador, e cria o atalho na área de trabalho |
+
+Os instaladores ainda não levam a assinatura digital paga da Apple e da Microsoft, então o sistema
+mostra um aviso na primeira vez que você abre:
+
+- **No Mac:** o aviso diz que a Apple não pôde verificar o aplicativo. Abra Ajustes do Sistema,
+  Privacidade e Segurança, e clique em "Abrir Mesmo Assim" ao lado do nome do estúdio.
+- **No Windows:** aparece "O Windows protegeu o computador". Clique em "Mais informações" e depois
+  em "Executar assim mesmo".
+
+Para atualizar, baixe o instalador novo e instale por cima: os seus imóveis e peças continuam lá.
+Não há atualização automática.
+
+## Outros jeitos de abrir
+
+**Sem instalar nada:** abra o arquivo `estudio.html` no Chrome. Funciona, mas sem a assinatura do
+Claude ou do ChatGPT e sem publicar no Instagram.
+
+**Pelo terminal, no navegador:** com o [Node.js](https://nodejs.org) instalado, rode
 
 ```bash
 node servidor.mjs
 ```
 
-e abra `http://127.0.0.1:5191` no navegador. No macOS, dois cliques em `abrir.command` fazem as
-duas coisas.
+e abra `http://127.0.0.1:5191`. No macOS, dois cliques em `abrir.command` fazem as duas coisas.
+
+O que você faz no aplicativo instalado fica guardado no aplicativo, e o que você faz no navegador
+fica no navegador: um não enxerga os imóveis do outro.
 
 Na primeira vez, o sistema faz quatro perguntas: os dados da imobiliária, a senha do
 marketing, a inteligência artificial e se você quer olhar com imóveis de exemplo ou começar com os
@@ -49,7 +72,7 @@ variado, o ambiente de cada foto é reconhecido pela imagem e dá para pedir aju
 
 | Jeito de ligar | Como funciona | O que precisa |
 |---|---|---|
-| Assinatura | Usa o plano que você já paga. O sistema chama o programa oficial instalado no seu computador, e a senha não passa por ele | Abrir pelo `servidor.mjs` |
+| Assinatura | Usa o plano que você já paga. O sistema chama o programa oficial instalado no seu computador, e a senha não passa por ele | Usar o aplicativo instalado (ou abrir pelo `servidor.mjs`) |
 | Chave de API | Você cola a chave em Ajustes. Ela fica só no navegador e vai direto para quem fornece a IA | Conta de API na Anthropic ou na OpenAI |
 
 Em Ajustes, na aba Conexões, cada IA tem a sua página:
@@ -57,8 +80,11 @@ Em Ajustes, na aba Conexões, cada IA tem a sua página:
 - **Conta já aberta no computador.** Se o Claude Code ou o Codex já estiver com a sua conta, a IA
   aparece em "Encontradas neste computador" e um clique em Usar conecta.
 - **Programa que falta.** O botão Baixar traz uma cópia do programa oficial, do pacote publicado
-  pela Anthropic (`@anthropic-ai/claude-code`) ou pela OpenAI (`@openai/codex`), para a pasta do
-  estúdio. Nada é instalado no resto do computador. As duas cópias juntas ocupam cerca de 700 MB.
+  pela Anthropic (`@anthropic-ai/claude-code`) ou pela OpenAI (`@openai/codex`) no registro público
+  `registry.npmjs.org`, para a pasta do estúdio. O estúdio confere o conteúdo do pacote com a
+  assinatura de conteúdo (sha512) que o registro informa antes de pôr o programa no lugar. Não
+  precisa de Node nem de npm, e nada é instalado no resto do computador. Cada download tem uns
+  150 MB, e as duas cópias juntas ocupam cerca de 700 MB.
 - **Entrar.** A página de entrada abre no seu navegador, no site de quem fornece a IA. O sistema só
   espera e percebe sozinho quando termina. Dá para cancelar no meio.
 - **Limite usado.** Cada conta mostra um anel com o quanto do limite do plano já foi usado: o de
@@ -93,7 +119,7 @@ feito com ele.
 ## Instagram
 
 O vídeo do imóvel pode ser publicado como Reels direto do sistema, com a legenda da peça. Para isso
-o sistema precisa ser aberto pelo `servidor.mjs` e a conta precisa ser profissional. Uma vez só,
+é preciso usar o aplicativo instalado (ou abrir pelo `servidor.mjs`) e a conta precisa ser profissional. Uma vez só,
 você cria um aplicativo na Meta para a sua própria conta, gera a chave de acesso e cola em Ajustes,
 Conexões. O passo a passo aparece na janela de conectar.
 
@@ -117,17 +143,44 @@ não protege os dados de quem tem acesso ao computador.
 - **Foto alterada por IA.** A foto melhorada por IA sai identificada na peça ("Céu alterado por IA",
   "Foto alterada por IA", "Ambiente decorado digitalmente"). Não mande foto alterada para portal.
   Ambiente mobiliado por IA é ilustração: avise no anúncio que o imóvel está vazio.
-- **Onde foi testado.** Chrome no macOS. Safari, Firefox, Windows, Android e iPhone ainda não.
+- **Onde foi testado.** O aplicativo instalado, num Mac com chip Apple, e o Chrome no macOS. O
+  instalador do Windows é gerado a partir do Mac e ainda não foi aberto num computador com Windows.
+  Mac Intel, Safari, Firefox, Android e iPhone também ainda não.
+- **Onde ficam os dados.** Os imóveis, as fotos e as peças ficam na pasta de dados do aplicativo
+  (no Mac, `~/Library/Application Support/Estudio de Marketing`; no Windows,
+  `%APPDATA%\Estudio de Marketing`). As contas de IA a mais e a cópia dos programas oficiais ficam
+  em `.estudio-marketing`, na pasta do usuário. Desinstalar o aplicativo não apaga essas pastas.
 
 ## Para quem vai mexer no código
 
-O aplicativo é JavaScript puro, sem dependência e sem etapa de compilação. Os arquivos ficam em
+A tela é JavaScript puro, sem dependência e sem etapa de compilação. Os arquivos ficam em
 `fonte/` e `python3 fonte/juntar.py` monta o `estudio.html`. O programa local é o `servidor.mjs`,
 em Node, também sem dependência.
 
+O aplicativo instalado é uma casca em Electron (`app/principal.mjs`): ela liga o `servidor.mjs`
+dentro do próprio aplicativo e mostra a mesma página numa janela, sem dar à página acesso a
+arquivos nem a comandos do computador. Links de fora abrem no navegador da pessoa e o que a tela
+baixa vai para a pasta Downloads.
+
+```bash
+npm install            # Electron e electron-builder, só para desenvolver e empacotar
+npm run app            # abre o aplicativo sem empacotar
+npm run mac            # gera dist/Estudio-de-Marketing-<versão>-mac.dmg (Intel e chip Apple num arquivo só)
+npm run win            # gera dist/Estudio-de-Marketing-<versão>-windows.exe (pode ser gerado no Mac)
+npm run instaladores   # os dois
+```
+
+Os arquivos do programa têm nome sem acento de propósito: com acento no nome, o aplicativo
+empacotado fecha ao abrir no Mac. O nome com acento, que a pessoa vê no Finder e na barra de
+menus, vem de `app/recursos/mac/*.lproj/InfoPlist.strings`. Para os instaladores saírem sem o aviso
+do sistema, falta assinar: no Mac, com um certificado Developer ID e a conferência da Apple; no
+Windows, com um certificado de assinatura de código.
+
 Os roteiros de teste ficam em `testes/` e usam Playwright em Python com o Chrome instalado.
-O `testes/cr6.py` é o único que usa conta de verdade: abre a página de entrada no seu navegador,
-espera você autorizar, faz um pedido real pela conta nova e sai dela no fim.
+O `testes/app6.py` abre o aplicativo já empacotado, como pelo ícone. O `testes/bx6.py` confere o
+download do programa oficial com um registro de mentira. O `testes/cr6.py` é o único que usa conta
+de verdade: abre a página de entrada no seu navegador, espera você autorizar, faz um pedido real
+pela conta nova e sai dela no fim.
 
 ## Licença
 
