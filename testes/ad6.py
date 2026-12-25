@@ -84,7 +84,7 @@ try:
             raise Exception("não aconteceu: "+e)
         W("typeof gPronto!=='undefined'&&gPronto"); w(); J("window.AD_ESPERA_TESTE=300")
         ok("1 o menu ganha Anúncios, só para o marketing",J("!!document.querySelector('#menu a[href=\"#anuncios\"]')") and J("(()=>{S.eu=0;menu();const r=!document.querySelector('#menu a[href=\"#anuncios\"]');S.eu=-1;menu();return r})()"))
-        J("location.hash='anuncios'"); w(); t=tela(); ok("1 sem conexão, a tela oferece conectar e diz que só lê",'Conectar o Meta Ads' in t and 'O estúdio só lê' in t and M["chamadas"]==[],t[:300])
+        J("location.hash='anuncios'"); w(); t=tela(); ok("1 sem conexão, a tela oferece conectar",'Conectar o Meta Ads' in t and 'nasce pausada' in t and M["chamadas"]==[],t[:300])
         # Meta
         g.click("[data-a=adMeta]"); w(); g.fill("#janela [name=chave]",CHAVE); g.click("#janela button.p"); W("!!document.querySelector('#janela [data-a=adConta]')"); t=J("document.querySelector('#janela').innerText")
         ok("2 Meta: a chave lista as contas de anúncio",'Imobiliária Exemplo' in t and '900100200300' in t and 'desativada' in t,t)

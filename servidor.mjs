@@ -268,13 +268,19 @@ const AD_DATA=/^\d{4}-\d\d-\d\d$/, adDatas=({de,ate})=>{if(!AD_DATA.test(de)||!A
 const num=x=>{const n=+x;return Number.isFinite(n)?n:0};
 // --- Meta Ads ---
 const MT_GRAFO=(process.env.MT_GRAFO||IG_GRAFO).replace(/\/+$/,'');
-function mtErro(st,e={}){const c=+e.code||0,m=String(e.message||'');
- if(c===190||st===401)return new ErroAds('A chave do Meta Ads venceu ou foi cancelada. Gere outra e conecte de novo.','chave');
- if([4,17,32,613,80000,80004].includes(c)||st===429)return new ErroAds('A Meta pediu uma pausa: foram muitas consultas em pouco tempo. Espere cinco minutos e atualize.','pausa');
- if(c===3||c===10||c===200||(c>=200&&c<300)||c===273||c===294||st===403)return new ErroAds('A chave não tem permissão para ler esta conta de anúncios. Ela precisa da permissão ads_read e de acesso à conta.','permissao');
- if(c===100)return new ErroAds('A Meta não achou esta conta de anúncios. Confira o número da conta.','conta');
- return new ErroAds('A Meta respondeu com erro: '+(m||'sem detalhe').slice(0,180),'meta')}
-async function mtGrafo(chave,caminho,dados){let r;try{r=await fetch(MT_GRAFO+'/'+IG_VERSAO+caminho+'?'+new URLSearchParams(dados),{headers:{authorization:'Bearer '+chave},redirect:'error',signal:AbortSignal.timeout(40000)})}catch{throw new ErroAds('Sem resposta da Meta. Confira a internet e tente de novo.','rede')}
+function mtErro(st,e={}){const c=+e.code||0,sub=+e.error_subcode||0,m=String(e.error_user_msg||e.message||''),campo=(e.error_data?.blame_field_specs||[]).flat().join(', '),E=(t,tipo)=>Object.assign(new ErroAds(t,tipo),{sub});
+ if(c===190||st===401)return E('A chave do Meta Ads venceu ou foi cancelada. Gere outra e conecte de novo.','chave');
+ if([4,17,32,613,80000,80004].includes(c)||st===429)return E('A Meta pediu uma pausa: foram muitas chamadas em pouco tempo. Espere cinco minutos e tente de novo.','pausa');
+ if(sub===1885183)return E('A Meta só aceita anúncio criado por aplicativo publicado. No painel da Meta, passe o seu aplicativo do modo de desenvolvimento para o modo ao vivo e tente de novo.','app');
+ if(sub===3858634||sub===3858636)return E('A Meta está pedindo, para esta conta, a declaração de quem é o beneficiário e de quem paga o anúncio no Brasil. Faça essa verificação no Gerenciador de Anúncios e crie a campanha por lá.','declaracao');
+ if(sub===1815946)return E('A Meta não aceitou o raio para esta cidade. Tente um raio maior ou outra cidade.','raio');
+ if(c===3||c===10||c===200||(c>=200&&c<300)||c===273||c===294||st===403)return E('A chave não tem permissão para isso nesta conta de anúncios. Para ler, ela precisa de ads_read; para criar campanha, de ads_management, pages_show_list e pages_read_engagement.','permissao');
+ if(c===100&&!e.error_user_msg&&!campo)return E('A Meta não aceitou o pedido: '+(m||'sem detalhe').slice(0,200),'conta');
+ return E('A Meta recusou: '+(m||'sem detalhe').slice(0,260)+(campo?' (campo '+campo.slice(0,80)+')':''),'meta')}
+// corpo: objeto vira JSON; URLSearchParams vira formulário (a imagem do anúncio vai assim)
+async function mtGrafo(chave,caminho,dados,{metodo='GET',corpo,unica=false,limite=40000}={}){let r;const form=corpo instanceof URLSearchParams;
+ try{r=await fetch(MT_GRAFO+'/'+IG_VERSAO+caminho+(dados?'?'+new URLSearchParams(dados):''),{method:metodo,headers:{authorization:'Bearer '+chave,...(corpo&&!form?{'content-type':'application/json'}:{}),...(unica?{'x-client-idempotent-key':crypto.randomUUID()}:{})},body:corpo?(form?corpo:JSON.stringify(corpo)):undefined,redirect:'error',signal:AbortSignal.timeout(limite)})}
+ catch{throw new ErroAds('Sem resposta da Meta. Confira a internet e tente de novo.','rede')}
  const j=await r.json().catch(()=>({}));if(!r.ok||j.error)throw mtErro(r.status,j.error);return j}
 const mtConta=x=>{const m=/^(?:act_)?(\d{5,20})$/.exec(String(x||'').trim());if(!m)throw new ErroAds('Confira o número da conta de anúncios: são só algarismos.','conta',400);return 'act_'+m[1]};
 const mtCapa=u=>IG_CDN.test(u||'')?u:'';
@@ -297,6 +303,49 @@ async function mtNumeros(b){const {chave}=b,conta=mtConta(b.conta),{de,ate}=adDa
   dias:(dia.data||[]).filter(d=>AD_DATA.test(d.date_start||'')).map(d=>({dia:d.date_start,...mtLinha(d)})),
   campanhas:(camp.data||[]).map(c=>{const e=est.get(String(c.campaign_id))||{};return {id:String(c.campaign_id||''),nome:String(c.campaign_name||'').slice(0,120),estado:String(e.effective_status||'').slice(0,30),objetivo:String(e.objective||'').slice(0,40),orcamento:num(e.daily_budget)/100,...mtLinha(c)}}),
   anuncios:(ads.data||[]).map(a=>{const e=cr.get(String(a.ad_id))||{};return {id:String(a.ad_id||''),nome:String(a.ad_name||'').slice(0,120),campanha:String(a.campaign_name||'').slice(0,120),estado:String(e.effective_status||'').slice(0,30),capa:mtCapa(e.creative?.thumbnail_url),...mtLinha(a)}})}}
+/* Criar campanha na Meta, a partir de uma peça do estúdio. A campanha nasce PAUSADA, com o conjunto e o anúncio prontos dentro dela:
+   nada gasta até a pessoa ativar, e ativar é uma chamada só. Se um passo falha, o que foi criado é apagado.
+   Passos: developers.facebook.com/docs/marketing-api/get-started/basic-ad-creation */
+const MT_ID=/^\d{5,25}$/, mtImg=u=>{const m=typeof u==='string'&&/^data:image\/(?:png|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(u);if(!m||m[1].length>11e6)throw new ErroAds('A imagem do anúncio não veio ou é grande demais.','pedido',400);return m[1]};
+const mtLink=u=>{let x;try{x=new URL(String(u))}catch{}if(!x||x.protocol!=='https:'||String(u).length>1000)throw new ErroAds('O link de destino precisa começar com https://.','pedido',400);return x.toString()};
+const mtTxt=(v,max,nome)=>{if(typeof v!=='string'||!v.trim()||v.length>max)throw new ErroAds(`Confira ${nome}: está vazio ou longo demais.`,'pedido',400);return v.trim()};
+async function mtApoio(b){const {chave}=b,conta=mtConta(b.conta),de=cam=>mtGrafo(chave,cam,{fields:'id,name',limit:'100'}).then(j=>(j.data||[]).filter(x=>x&&MT_ID.test(String(x.id))).map(x=>({id:String(x.id),nome:String(x.name||'').slice(0,80)})));
+ let paginas=[];try{paginas=await de('/'+conta+'/promote_pages')}catch(x){if(x.tipo==='chave'||x.tipo==='pausa'||x.tipo==='rede')throw x}if(!paginas.length)paginas=await de('/me/accounts');
+ const insta=await mtGrafo(chave,'/'+conta+'/instagram_accounts',{fields:'id,username',limit:'50'}).then(j=>(j.data||[]).filter(x=>x&&MT_ID.test(String(x.id))).map(x=>({id:String(x.id),usuario:String(x.username||'').slice(0,60)})),()=>[]);
+ const info=await mtGrafo(chave,'/'+conta,{fields:'currency'}),moeda=String(info.currency||'BRL').slice(0,3),mb=await mtGrafo(chave,'/'+conta+'/minimum_budgets',{limit:'300'}).then(j=>(j.data||[]).find(x=>x&&x.currency===moeda),()=>null);
+ return {paginas,instagram:insta,moeda,minimo:mb?Math.ceil(Math.max(num(mb.min_daily_budget_imp),num(mb.min_daily_budget_high_freq)))/100:0}}
+async function mtCidades({chave,q}){const t=mtTxt(q,80,'o nome da cidade'),j=await mtGrafo(chave,'/search',{type:'adgeolocation',location_types:'["city"]',q:t,country_code:'BR',limit:'8'});
+ return {cidades:(j.data||[]).filter(c=>c&&c.type==='city'&&MT_ID.test(String(c.key))).map(c=>({key:String(c.key),nome:String(c.name||'').slice(0,80),uf:String(c.region||'').slice(0,60)}))}}
+// envia o vídeo do imóvel e espera a Meta processar
+async function mtVideo(chave,conta,b64){if(typeof b64!=='string'||!/^[A-Za-z0-9+/]+=*$/.test(b64))throw new ErroAds('O vídeo do anúncio não veio.','pedido',400);let B=Buffer.from(b64,'base64');if(!B.length||B.length>IG_MAX_VIDEO)throw new ErroAds(`O vídeo passou de ${IG_MAX_MB} MB.`,'pedido',413);
+ if(B.toString('latin1',4,8)!=='ftyp')throw new ErroAds('O vídeo foi gravado num formato que a Meta não aceita. Monte o vídeo de novo.','pedido',415);try{const c=mp4Comum(B);if(c)B=c}catch{}
+ const ini=await mtGrafo(chave,'/'+conta+'/video_ads',null,{metodo:'POST',corpo:{upload_phase:'start'}}),id=String(ini.video_id||'');if(!MT_ID.test(id))throw new ErroAds('A Meta não abriu o envio do vídeo.','meta');let r;
+ try{r=await fetch(`${IG_ENVIO}/video-ads-upload/${IG_VERSAO}/${id}`,{method:'POST',headers:{authorization:'OAuth '+chave,offset:'0',file_size:String(B.length),'content-type':'application/octet-stream'},body:B,redirect:'error',signal:AbortSignal.timeout(180000)})}catch{throw new ErroAds('O envio do vídeo para a Meta não terminou. Confira a internet e tente de novo.','rede')}
+ const j=await r.json().catch(()=>({}));if(!r.ok||j.error)throw j.error?mtErro(r.status,j.error):new ErroAds('A Meta não recebeu o vídeo.','meta');
+ await mtGrafo(chave,'/'+conta+'/video_ads',null,{metodo:'POST',corpo:{upload_phase:'finish',video_id:id}});
+ for(const seg of MT_ESPERAS){await new Promise(ok=>setTimeout(ok,seg*1000));const e=(await mtGrafo(chave,'/'+id,{fields:'status'})).status?.video_status;if(e==='ready')return id;if(e==='error'||e==='expired')throw new ErroAds('A Meta não conseguiu preparar o vídeo. Ela pede vídeo MP4 com imagem H.264; use a imagem do post se o vídeo não passar.','video')}
+ throw new ErroAds('A Meta ainda está preparando o vídeo. Espere alguns minutos e crie a campanha de novo.','video')}
+const MT_ESPERAS=(process.env.MT_ESPERAS||'3,5,8,12,20,30,40,60').split(',').map(Number), MT_BOTAO=['LEARN_MORE','CONTACT_US','GET_QUOTE','BOOK_NOW'];
+let mtCriando=false;
+async function mtCria(b){const {chave}=b,conta=mtConta(b.conta);if(mtCriando)throw new ErroAds('Já tem uma campanha sendo criada. Espere terminar.','ocupado',429);
+ const nome=mtTxt(b.nome,120,'o nome da campanha'),texto=mtTxt(b.texto,2000,'o texto do anúncio'),titulo=mtTxt(b.titulo,100,'o título'),zap=b.destino==='whatsapp',link=zap?'https://api.whatsapp.com/send':mtLink(b.link),botao=MT_BOTAO.includes(b.botao)?b.botao:'LEARN_MORE';
+ if(!MT_ID.test(String(b.pagina))||(b.instagram&&!MT_ID.test(String(b.instagram)))||!MT_ID.test(String(b.cidade?.key)))throw new ErroAds('Escolha a Página e a cidade de novo.','pedido',400);
+ const diario=Math.round(num(b.diario)*100),raio=Math.round(num(b.raio)),i0=Math.round(num(b.idadeMin)),i1=Math.round(num(b.idadeMax)),hoje=new Date().toISOString().slice(0,10);
+ if(!(diario>=100&&diario<=500000))throw new ErroAds('O orçamento por dia precisa ficar entre R$ 1 e R$ 5.000.','pedido',400);if(!(raio>=17&&raio<=80))throw new ErroAds('O raio precisa ficar entre 17 e 80 km.','pedido',400);
+ if(!(i0>=18&&i1<=65&&i0<=i1))throw new ErroAds('A idade precisa ficar entre 18 e 65 anos.','pedido',400);if(!AD_DATA.test(b.fim||'')||b.fim<=hoje||(Date.parse(b.fim)-Date.parse(hoje))/864e5>92)throw new ErroAds('A data de fim precisa ser depois de hoje e em até três meses.','pedido',400);
+ const img=mtImg(b.imagem),P=(cam,corpo)=>mtGrafo(chave,cam,null,{metodo:'POST',corpo,unica:true}),cta=zap?{type:'WHATSAPP_MESSAGE',value:{app_destination:'WHATSAPP'}}:{type:botao,value:{link}};let campanha='',passo='a campanha';mtCriando=true;
+ try{campanha=String((await P('/'+conta+'/campaigns',{name:nome,objective:'OUTCOME_TRAFFIC',status:'PAUSED',special_ad_categories:[],is_adset_budget_sharing_enabled:false,buying_type:'AUCTION'})).id||'');if(!MT_ID.test(campanha))throw new ErroAds('A Meta não devolveu a campanha.','meta');
+  passo='o público e o orçamento';const conjunto=String((await P('/'+conta+'/adsets',{name:`${String(b.cidade.nome||'Cidade').slice(0,60)} ${raio} km | ${i0}-${i1}`,campaign_id:campanha,status:'ACTIVE',optimization_goal:'LINK_CLICKS',billing_event:'IMPRESSIONS',bid_strategy:'LOWEST_COST_WITHOUT_CAP',daily_budget:diario,start_time:Math.floor(Date.now()/1000)+60,end_time:Math.floor(Date.parse(b.fim+'T23:59:00-03:00')/1000),
+    ...(zap?{destination_type:'WHATSAPP',promoted_object:{page_id:String(b.pagina)}}:{}),targeting:{geo_locations:{cities:[{key:String(b.cidade.key),radius:raio,distance_unit:'kilometer'}]},age_min:i0,age_max:i1,targeting_automation:{advantage_audience:0}}})).id||'');
+  passo='a imagem';const im=await mtGrafo(chave,'/'+conta+'/adimages',null,{metodo:'POST',corpo:new URLSearchParams({bytes:img}),limite:120000}),hash=String(Object.values(im.images||{})[0]?.hash||'');if(!/^[a-f0-9]{16,64}$/i.test(hash))throw new ErroAds('A Meta não devolveu a imagem do anúncio.','meta');
+  let dados;if(b.video){passo='o vídeo';const vid=await mtVideo(chave,conta,b.video);dados={video_data:{video_id:vid,image_hash:hash,message:texto,title:titulo,call_to_action:cta}}}else dados={link_data:{link,message:texto,name:titulo,image_hash:hash,call_to_action:cta}};
+  passo='o anúncio';const criativo=String((await P('/'+conta+'/adcreatives',{name:nome.slice(0,100)+' | criativo',object_story_spec:{page_id:String(b.pagina),...(b.instagram?{instagram_user_id:String(b.instagram)}:{}),...dados}})).id||'');
+  const anuncio=String((await P('/'+conta+'/ads',{name:nome.slice(0,100)+' | anúncio',adset_id:conjunto,creative:{creative_id:criativo},status:'ACTIVE'})).id||'');
+  return {campanha,conjunto,anuncio,estado:'PAUSED'}}
+ catch(x){if(campanha)await mtGrafo(chave,'/'+campanha,null,{metodo:'DELETE'}).catch(()=>{});const e=x instanceof ErroAds?x:new ErroAds('Não deu para concluir.','interno',500);throw Object.assign(new ErroAds(`A campanha não foi criada. Parou ao montar ${passo}. ${e.message}`,e.tipo,e.st===400?400:502),{sub:e.sub})}
+ finally{mtCriando=false}}
+// ativar ou pausar uma campanha: ativar é o que faz a conta começar a gastar
+async function mtEstado({chave,campanha,estado}){if(!MT_ID.test(String(campanha))||!['ACTIVE','PAUSED'].includes(estado))throw new ErroAds('Pedido inválido.','pedido',400);await mtGrafo(chave,'/'+campanha,null,{metodo:'POST',corpo:{status:estado}});return {campanha:String(campanha),estado}}
 // --- Google Ads ---
 const GG_AUTH=(process.env.GG_AUTH||'https://accounts.google.com/o/oauth2/v2/auth'), GG_TOKEN=(process.env.GG_TOKEN||'https://oauth2.googleapis.com/token'), GG_ADS=(process.env.GG_ADS||'https://googleads.googleapis.com').replace(/\/+$/,''), GG_VERSAO=process.env.GG_VERSAO||'v26', GG_ESCOPO='https://www.googleapis.com/auth/adwords';
 const GG_ID=/^[0-9]{6,20}-[a-z0-9]{8,60}\.apps\.googleusercontent\.com$/, GG_TXT=/^[\x21-\x7e]{10,600}$/, ggVolta=()=>`http://127.0.0.1:${PORTA}/anuncios/google/volta`;
@@ -326,6 +375,12 @@ function ggErro(st,j){const t=JSON.stringify(j||{}).slice(0,4000);
  if(/USER_PERMISSION_DENIED|CUSTOMER_NOT_ENABLED|NOT_ADS_USER/.test(t))return new ErroAds('Esta conta do Google não tem acesso a esta conta do Google Ads, ou a conta está desativada.','permissao',403);
  if(/RESOURCE_EXHAUSTED|RATE_EXCEEDED/.test(t)||st===429)return new ErroAds('O Google pediu uma pausa: o limite de consultas do dia ou do minuto foi atingido. Tente mais tarde.','pausa');
  if(st===401||/UNAUTHENTICATED|OAUTH_TOKEN/.test(t))return new ErroAds('A entrada no Google venceu. Entre com o Google de novo.','chave',401);
+ if(/DUPLICATE_CAMPAIGN_NAME|DUPLICATE_NAME/.test(t))return new ErroAds('Já existe uma campanha com esse nome na conta. Mude o nome e tente de novo.','nome',400);
+ if(/BUDGET_BELOW_PER_DAY_MINIMUM|MONEY_AMOUNT_LESS_THAN|MONEY_AMOUNT_TOO_SMALL/.test(t))return new ErroAds('O orçamento por dia ficou abaixo do mínimo que o Google aceita. Aumente o valor.','orcamento',400);
+ if(/BILLING|NOT_ALLOWLISTED|CUSTOMER_NOT_ACTIVE/.test(t))return new ErroAds('A conta do Google Ads precisa estar ativa e com a forma de pagamento aprovada antes de receber campanha.','conta',403);
+ const E=(j?.error?.details||(Array.isArray(j)&&j[0]?.error?.details)||[]).flatMap(d=>d.errors||[]),e=E[0],pol=E.map(x=>x.details?.policyFindingDetails?.policyTopicEntries?.[0]?.topic||x.details?.policyViolationDetails?.externalPolicyName).find(Boolean);
+ if(pol)return new ErroAds('O Google barrou o texto por política de anúncios: '+String(pol).slice(0,120)+'. Mude o texto e tente de novo.','politica',400);
+ if(e)return new ErroAds('O Google recusou: '+String(e.message||'').slice(0,220)+((e.location?.fieldPathElements||[]).length?' (campo '+e.location.fieldPathElements.map(f=>f.fieldName).join('.').slice(0,80)+')':''),'google',400);
  return new ErroAds('O Google respondeu com erro: '+String(j?.error?.message||(Array.isArray(j)&&j[0]?.error?.message)||'sem detalhe').slice(0,180),'google')}
 async function ggChama(acesso,metodo,caminho,corpo,login){let r;try{r=await fetch(GG_ADS+'/'+GG_VERSAO+caminho,{method:metodo,headers:{authorization:'Bearer '+acesso,...(corpo?{'content-type':'application/json'}:{}),...(login?{'login-customer-id':login}:{})},body:corpo?JSON.stringify(corpo):undefined,redirect:'error',signal:AbortSignal.timeout(40000)})}catch{throw new ErroAds('Sem resposta do Google. Confira a internet e tente de novo.','rede')}
  const j=await r.json().catch(()=>({}));if(!r.ok||j.error||(Array.isArray(j)&&j[0]?.error))throw ggErro(r.status,j);return j}
@@ -346,9 +401,34 @@ async function ggNumeros(b){const acesso=await ggAcesso(b),conta=ggIdConta(b.con
   dias:dia.filter(d=>AD_DATA.test(d.segments?.date||'')).map(d=>({dia:d.segments.date,...ggLinha(d.metrics)})),
   campanhas:camp.map(x=>({id:String(x.campaign?.id||''),nome:String(x.campaign?.name||'').slice(0,120),estado:String(x.campaign?.status||'').slice(0,30),objetivo:String(x.campaign?.advertisingChannelType||'').slice(0,40),...ggLinha(x.metrics)})),
   anuncios:ads.map(x=>{const a=x.adGroupAd?.ad||{},t=(a.responsiveSearchAd?.headlines||[]).map(h=>String(h.text||'')).filter(Boolean).slice(0,2).join(' · ');return {id:String(a.id||''),nome:String(a.name||t||'Anúncio '+(a.id||'')).slice(0,120),tipo:String(a.type||'').slice(0,40),campanha:String(x.campaign?.name||'').slice(0,120),grupo:String(x.adGroup?.name||'').slice(0,120),estado:String(x.adGroupAd?.status||'').slice(0,30),...ggLinha(x.metrics)}})}}
-const AD_ROTAS={'meta/contas':mtContas,'meta/numeros':mtNumeros,'google/entrar':ggEntrar,'google/espera':ggEspera,'google/contas':ggContas,'google/numeros':ggNumeros};
+/* Criar campanha de Pesquisa no Google, a partir da ficha do imóvel. Um pedido só, que entra inteiro ou não entra: orçamento, campanha PAUSADA,
+   cidade, grupo, palavras-chave e anúncio. Nada gasta até a pessoa ativar. Guia: developers.google.com/google-ads/api/docs/campaigns/search-campaigns/getting-started */
+async function ggLocais(b){const acesso=await ggAcesso(b),q=mtTxt(b.q,80,'o nome da cidade'),j=await ggChama(acesso,'POST','/geoTargetConstants:suggest',{locale:'pt',countryCode:'BR',locationNames:{names:[q]}});
+ return {locais:(j.geoTargetConstantSuggestions||[]).map(x=>x.geoTargetConstant||{}).filter(g=>/^geoTargetConstants\/\d{3,12}$/.test(g.resourceName||'')&&g.status!=='REMOVAL_PLANNED').slice(0,8).map(g=>({id:g.resourceName,nome:String(g.canonicalName||g.name||'').slice(0,120),tipo:String(g.targetType||'').slice(0,30)}))}}
+const ggChave=t=>String(t).replace(/[@%^!()={};~`<>?\\|*,]/g,' ').replace(/[\u{10000}-\u{10FFFF}]/gu,' ').replace(/\s+/g,' ').trim();   // o Google não aceita esses sinais em palavra-chave
+async function ggCria(b){const acesso=await ggAcesso(b),conta=ggIdConta(b.conta),login=b.login?ggIdConta(b.login):'',nome=mtTxt(b.nome,120,'o nome da campanha'),url=mtLink(b.url),hoje=new Date().toISOString().slice(0,10);
+ if(/(^|\.)(wa\.me|whatsapp\.com)$/.test(new URL(url).hostname))throw new ErroAds('No Google, o anúncio precisa levar para a página do imóvel no seu site. Link de WhatsApp não é aceito como destino.','pedido',400);
+ const lista=(L,min,max,tam,oque)=>{const R=[...new Set((Array.isArray(L)?L:[]).map(t=>String(t||'').trim()).filter(Boolean))];if(R.length<min||R.length>max||R.some(t=>t.length>tam))throw new ErroAds(`Confira ${oque}: de ${min} a ${max}, cada um com até ${tam} letras e sem repetir.`,'pedido',400);return R};
+ const titulos=lista(b.titulos,3,15,30,'os títulos'),descricoes=lista(b.descricoes,2,4,90,'as descrições'),palavras=lista((Array.isArray(b.palavras)?b.palavras:[]).map(ggChave),1,20,80,'as palavras-chave');
+ if(palavras.some(p=>p.split(' ').length>10))throw new ErroAds('Cada palavra-chave pode ter até 10 palavras.','pedido',400);if(!/^geoTargetConstants\/\d{3,12}$/.test(b.local||''))throw new ErroAds('Escolha a cidade de novo.','pedido',400);
+ const diario=Math.round(num(b.diario)*100);if(!(diario>=100&&diario<=500000))throw new ErroAds('O orçamento por dia precisa ficar entre R$ 1 e R$ 5.000.','pedido',400);
+ if(!AD_DATA.test(b.fim||'')||b.fim<=hoje||(Date.parse(b.fim)-Date.parse(hoje))/864e5>92)throw new ErroAds('A data de fim precisa ser depois de hoje e em até três meses.','pedido',400);
+ const c=`customers/${conta}`,marca=new Date().toISOString().slice(0,19).replace('T',' '),op=[
+  {campaignBudgetOperation:{create:{resourceName:`${c}/campaignBudgets/-1`,name:`${nome.slice(0,90)} | ${marca}`,amountMicros:diario*10000,deliveryMethod:'STANDARD',explicitlyShared:false}}},
+  {campaignOperation:{create:{resourceName:`${c}/campaigns/-2`,name:nome,status:'PAUSED',advertisingChannelType:'SEARCH',campaignBudget:`${c}/campaignBudgets/-1`,targetSpend:{},containsEuPoliticalAdvertising:'DOES_NOT_CONTAIN_EU_POLITICAL_ADVERTISING',
+    networkSettings:{targetGoogleSearch:true,targetSearchNetwork:false,targetContentNetwork:false,targetPartnerSearchNetwork:false},geoTargetTypeSetting:{positiveGeoTargetType:'PRESENCE',negativeGeoTargetType:'PRESENCE'},endDateTime:`${b.fim} 23:59:59`}}},
+  {campaignCriterionOperation:{create:{campaign:`${c}/campaigns/-2`,location:{geoTargetConstant:b.local}}}},
+  {adGroupOperation:{create:{resourceName:`${c}/adGroups/-3`,campaign:`${c}/campaigns/-2`,name:'Grupo 1',status:'ENABLED',type:'SEARCH_STANDARD'}}},
+  ...palavras.map(text=>({adGroupCriterionOperation:{create:{adGroup:`${c}/adGroups/-3`,status:'ENABLED',keyword:{text,matchType:'PHRASE'}}}})),
+  {adGroupAdOperation:{create:{adGroup:`${c}/adGroups/-3`,status:'ENABLED',ad:{finalUrls:[url],responsiveSearchAd:{headlines:titulos.map(text=>({text})),descriptions:descricoes.map(text=>({text}))}}}}}];
+ const j=await ggChama(acesso,'POST',`/customers/${conta}/googleAds:mutate`,{mutateOperations:op},login),r=(j.mutateOperationResponses||[]).map(x=>x.campaignResult?.resourceName).find(Boolean),id=(/\/campaigns\/(\d+)$/.exec(r||'')||[])[1];
+ if(!id)throw new ErroAds('O Google não confirmou a campanha. Confira no Google Ads antes de tentar de novo.','google');return {campanha:id,estado:'PAUSED'}}
+// ativar ou pausar: ativar é o que faz a conta começar a gastar
+async function ggEstado(b){const acesso=await ggAcesso(b),conta=ggIdConta(b.conta),login=b.login?ggIdConta(b.login):'';if(!/^\d{3,20}$/.test(String(b.campanha))||!['ACTIVE','PAUSED'].includes(b.estado))throw new ErroAds('Pedido inválido.','pedido',400);
+ await ggChama(acesso,'POST',`/customers/${conta}/campaigns:mutate`,{operations:[{update:{resourceName:`customers/${conta}/campaigns/${b.campanha}`,status:b.estado==='ACTIVE'?'ENABLED':'PAUSED'},updateMask:'status'}]},login);return {campanha:String(b.campanha),estado:b.estado}}
+const AD_ROTAS={'meta/contas':mtContas,'meta/numeros':mtNumeros,'meta/apoio':mtApoio,'meta/cidades':mtCidades,'meta/cria':mtCria,'meta/estado':mtEstado,'google/entrar':ggEntrar,'google/espera':ggEspera,'google/contas':ggContas,'google/numeros':ggNumeros,'google/locais':ggLocais,'google/cria':ggCria,'google/estado':ggEstado};
 async function anuncios(q,j){const nome=q.url.slice('/anuncios/'.length),rota=Object.hasOwn(AD_ROTAS,nome)&&AD_ROTAS[nome];if(!rota)return j(404,{erro:'Não existe.'});
- q.setEncoding('utf8');let b='';for await(const d of q){b+=d;if(b.length>1e4)return j(413,{erro:'Pedido grande demais.'})}try{b=JSON.parse(b)}catch{return j(400,{erro:'Pedido inválido.'})}if(!b||typeof b!=='object')return j(400,{erro:'Pedido inválido.'});
+ const teto=nome==='meta/cria'?46e6:2e4;q.setEncoding('utf8');let b='';for await(const d of q){b+=d;if(b.length>teto)return j(413,{erro:'Pedido grande demais.'})}try{b=JSON.parse(b)}catch{return j(400,{erro:'Pedido inválido.'})}if(!b||typeof b!=='object')return j(400,{erro:'Pedido inválido.'});
  if(nome.startsWith('meta/')&&(typeof b.chave!=='string'||!/^[\x21-\x7e]{20,1000}$/.test(b.chave)))return j(400,{erro:'Cole a chave inteira, sem espaços nem quebras de linha.',tipo:'chave'});
  const segredos=[b.chave,b.segredo,b.renova].filter(x=>typeof x==='string'&&x.length>8);
  try{j(200,await rota(b))}catch(x){const e=x instanceof ErroAds?x:new ErroAds('O programa do sistema não conseguiu concluir a consulta.','interno',500);j(e.st,{erro:segredos.reduce((t,s)=>t.split(s).join('[chave]'),e.message),tipo:e.tipo})}}

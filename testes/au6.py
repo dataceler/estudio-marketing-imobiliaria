@@ -49,7 +49,7 @@ try:
     with sync_playwright() as p:
         b=p.chromium.launch(channel="chrome",timeout=15000); er=[]
         g=b.new_page(viewport={"width":1440,"height":900}); g.on("pageerror",lambda x:er.append(str(x))); g.goto(U+"/?exemplo"); J=g.evaluate; w=lambda t=300:g.wait_for_timeout(t)
-        W=lambda e,timeout=8000:g.wait_for_function(e,timeout=timeout); tela=lambda:J("document.querySelector('#tela').innerText")
+        W=lambda e,timeout=8000:g.wait_for_function("() => ("+e+")",timeout=timeout); tela=lambda:J("document.querySelector('#tela').innerText")
         W("typeof gPronto!=='undefined'&&gPronto"); w()
         def passo(): J("auPasso(true)"); w(150); W("!AU.rodando"); w(150)
         ex=lambda: J("S.auto.exec.map(x=>[x.autor,x.st,x.motivo,x.teste])")

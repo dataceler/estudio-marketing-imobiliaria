@@ -21,7 +21,7 @@ de ninguém no meio: os imóveis, as fotos e as peças ficam guardados só no ap
 | Marca d'água | Todas as fotos com a marca da imobiliária, para rede social e WhatsApp |
 | Para revisar e Material | Uma pessoa cria, outra aprova, e tudo o que foi aprovado fica pronto para baixar |
 | Comentários | Quem comenta a palavra-chave num post recebe a resposta no comentário e a mensagem no direct, com o link do imóvel ou do seu WhatsApp |
-| Anúncios | Quanto o Meta Ads e o Google Ads investiram, o que trouxeram e quanto custou cada conversa, cadastro ou conversão |
+| Anúncios | Quanto o Meta Ads e o Google Ads investiram, o que trouxeram e quanto custou cada conversa, cadastro ou conversão. Cria campanha a partir da peça ou da ficha do imóvel, sempre pausada |
 
 Antes de liberar uma peça, o sistema confere se todo número veio da ficha, se o CRECI está no texto
 e se o contrato de intermediação está marcado.
@@ -163,14 +163,14 @@ responde não existem aqui: os dois dependem do aviso em tempo real da Meta.
 
 ## Anúncios
 
-Um painel só de leitura, com abas separadas para o Meta Ads e o Google Ads: investido, impressões,
-cliques, custo por clique, conversas iniciadas e cadastros (Meta) ou conversões (Google), custo
-por resultado, um gráfico por dia e as tabelas de campanhas e de anúncios. O estúdio não cria,
-não pausa e não altera campanha.
+Um painel com abas separadas para o Meta Ads e o Google Ads: investido, impressões, cliques,
+custo por clique, conversas iniciadas e cadastros (Meta) ou conversões (Google), custo por
+resultado, um gráfico por dia e as tabelas de campanhas e de anúncios. Dali também se cria
+campanha e se ativa ou pausa uma campanha.
 
 | Plataforma | O que a imobiliária faz uma vez | O que depende de terceiros |
 |---|---|---|
-| Meta Ads | Gera uma chave de acesso com a permissão `ads_read` no próprio aplicativo da Meta e cola no estúdio. A chave do login só do Instagram não serve para anúncios | Nada: para a própria conta de anúncios não há análise da Meta |
+| Meta Ads | Gera uma chave de acesso com a permissão `ads_read` (e `ads_management`, para criar campanha) no próprio aplicativo da Meta e cola no estúdio. A chave do login só do Instagram não serve para anúncios | Nada: para a própria conta de anúncios não há análise da Meta |
 | Google Ads | Cria um projeto no Google Cloud com um cliente do tipo "App para computador", ativa a Google Ads API, cola o ID e a chave secreta e entra com o Google pelo navegador | O Google precisa aprovar o nível de acesso Explorer do projeto. Sem ele, só conta de teste. O Google também pode pedir uma chave de acesso (passkey) na entrada |
 
 As chaves e a autorização do Google ficam só no aparelho e vão direto para a Meta e para o Google
@@ -178,8 +178,38 @@ pelo programa local. Os números são guardados no aparelho para a tela abrir co
 e o estúdio espera dez minutos antes de consultar de novo sozinho, porque as duas plataformas
 limitam as consultas.
 
-O painel passou nos testes com uma Meta e um Google simulados. Ainda não foi ligado a uma conta
-de anúncios de verdade.
+### Criar campanha
+
+A campanha sempre nasce pausada, com valor por dia e data de fim. Nada é cobrado antes de você
+ativar, e ativar pede uma confirmação com o valor. Se um passo falha no meio, o estúdio apaga o
+que já tinha criado.
+
+| Plataforma | De onde sai o anúncio | O que você escolhe | O que a chave ou o projeto precisa |
+|---|---|---|---|
+| Meta Ads | De uma peça aprovada: a imagem do post, do story, o primeiro card do carrossel ou o vídeo do imóvel, com a legenda como texto | A Página, o destino (um link ou a conversa no WhatsApp ligado à Página), a cidade com raio de 17 a 80 km, a idade, o valor por dia e os dias no ar | `ads_management`, `pages_show_list` e `pages_read_engagement`. Para o WhatsApp da Página, também `pages_manage_ads` |
+| Google Ads | Da ficha do imóvel: títulos de até 30 letras, descrições de até 90 e palavras-chave do tipo e do bairro, num anúncio de texto da pesquisa | A página do imóvel no seu site, a cidade, o valor por dia e os dias no ar | O nível de acesso Explorer do projeto, o mesmo da leitura |
+
+O que você precisa saber antes de usar:
+
+- **A Meta só aceita anúncio criado por aplicativo publicado.** Se o seu aplicativo estiver em
+  modo de desenvolvimento, a Meta recusa, e o estúdio avisa.
+- **Declaração no Brasil.** Para algumas contas a Meta pede a declaração de quem é o beneficiário
+  e de quem paga o anúncio. Quando ela pede, o estúdio avisa e a campanha precisa ser criada no
+  Gerenciador de Anúncios.
+- **Categoria de habitação.** A campanha vai sem categoria especial. A regra de categoria especial
+  de habitação da Meta e a do Google valem para anúncio mostrado nos Estados Unidos, no Canadá e,
+  na Meta, na Europa. Se você anuncia para esses lugares, crie a campanha na própria plataforma.
+- **Vídeo.** O vídeo do estúdio tem 720 pontos de largura, e um guia da Meta pede 1.200. Se a Meta
+  recusar o vídeo, use a imagem do post.
+- **Google.** O destino tem de ser a página do imóvel no seu site: link de WhatsApp não é aceito.
+  A conta precisa estar com a forma de pagamento aprovada, e o Google analisa o anúncio antes de
+  mostrar.
+- **Gasto.** Num dia a plataforma pode gastar um pouco mais que o valor por dia e compensar nos
+  outros. O estúdio limita o valor por dia a R$ 5.000 e a duração a 90 dias.
+
+O painel e a criação de campanha passaram nos testes com uma Meta e um Google simulados. Nada
+disso foi ligado a uma conta de anúncios de verdade: os campos seguem a documentação oficial lida
+em dezembro de 2026, mas só a primeira campanha real mostra se a plataforma aceita tudo.
 
 ## Vários usuários
 
@@ -230,7 +260,7 @@ do sistema, falta assinar: no Mac, com um certificado Developer ID e a conferên
 Windows, com um certificado de assinatura de código.
 
 Os roteiros de teste ficam em `testes/` e usam Playwright em Python com o Chrome instalado.
-O `testes/app6.py` abre o aplicativo já empacotado, como pelo ícone. O `testes/au6.py` exercita a automação de comentários contra uma Meta de mentira, e o `testes/ad6.py` faz o mesmo com o painel de anúncios, inclusive a entrada pelo Google. O `testes/bx6.py` confere o
+O `testes/app6.py` abre o aplicativo já empacotado, como pelo ícone. O `testes/au6.py` exercita a automação de comentários contra uma Meta de mentira, e o `testes/ad6.py` faz o mesmo com o painel de anúncios, inclusive a entrada pelo Google. O `testes/cp6.py` cria, ativa e pausa campanha contra a Meta e o Google de mentira. O `testes/bx6.py` confere o
 download do programa oficial com um registro de mentira. O `testes/cr6.py` é o único que usa conta
 de verdade: abre a página de entrada no seu navegador, espera você autorizar, faz um pedido real
 pela conta nova e sai dela no fim.
