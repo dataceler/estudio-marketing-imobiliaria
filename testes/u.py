@@ -19,4 +19,4 @@ with sync_playwright() as p:
     for h in ["hoje","imoveis","imovel/3","criar","revisar","material","relatorio/3","ajustes","inicio"]:
         g.evaluate(f"location.hash='{h}'"); g.wait_for_timeout(100); o=g.evaluate("document.documentElement.scrollWidth-innerWidth")
         if o: print("sobra",h,o)
-    print("Clara no código:",g.evaluate("document.documentElement.outerHTML.includes('Clara')"),"| erros",er); b.close()
+    print("Clara no código:",g.evaluate("document.documentElement.outerHTML.replaceAll('Águas Claras','').includes('Clara')"),"| erros",er); b.close()

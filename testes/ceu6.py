@@ -17,10 +17,10 @@ try:
     with sync_playwright() as p:
         b=p.chromium.launch(channel="chrome",timeout=15000); er=[]
         g=b.new_page(viewport={"width":1440,"height":900}); g.on("pageerror",lambda e:er.append(str(e))); g.goto("http://127.0.0.1:5191/?exemplo"); J=g.evaluate; w=lambda t=300:g.wait_for_timeout(t)
-        g.wait_for_function("gPronto",timeout=8000); J("Object.assign(S.fer,{org:'im',im:3,n:0});location.hash='fotos'"); w(600)
+        g.wait_for_function("() => (gPronto)",timeout=8000); J("Object.assign(S.fer,{org:'im',im:3,n:0});location.hash='fotos'"); w(600)
         ok("sem ChatGPT: oferece conectar",J("!!document.querySelector('.iaf [data-a=vaiIA]')"))
         g.click(".iaf [data-a=vaiIA]"); w(); ok("vai para a aba de IA",J("location.hash==='#ajustes'&&S.aba==='ia'")); g.click("[data-a=iaAssina][data-k=chatgpt]"); w(1500)
-        J("location.hash='fotos'"); w(600); g.click("[data-a=ferCeuFaz]"); t0=time.time(); g.wait_for_function("!S.fer.ceu",timeout=290000); print("  segundos",round(time.time()-t0), "| aviso:",J("document.querySelector('#aviso').innerText")); w(800)
+        J("location.hash='fotos'"); w(600); g.click("[data-a=ferCeuFaz]"); t0=time.time(); g.wait_for_function("() => (!S.fer.ceu)",timeout=290000); print("  segundos",round(time.time()-t0), "| aviso:",J("document.querySelector('#aviso').innerText")); w(800)
         ok("céu trocado pela assinatura do ChatGPT",J("!!im(3).fotos[0].c"))
         g.screenshot(path=O+"ceu6-depois.png"); g.click("[data-a=ferAntes][data-v='1']"); w(700); g.screenshot(path=O+"ceu6-antes.png")
         ok("botão de voltar o céu original",J("!!document.querySelector('[data-a=ferCeuTira]')"))
