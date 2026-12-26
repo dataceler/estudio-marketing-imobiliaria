@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Estúdio de Marketing da imobiliária: baixar para Mac e Windows</title>
+<meta name="description" content="O imóvel entra na carteira e sai no mesmo dia com vídeo, post, story e texto de portal na marca da imobiliária. Programa gratuito para Mac e Windows.">
+<meta name="color-scheme" content="light dark">
+<style>
+:root{--texto:#111;--texto-2:#5f5f65;--destaque:#0b1b36;--sobre:#fff;--azul:#2f6fe4;--alerta:#b83000;--sup:rgba(255,255,255,.66);--sup-2:rgba(255,255,255,.88);--sep:rgba(11,27,54,.1);--app:#eef1f6;
+--borda:rgba(255,255,255,.75);--sombra:0 1px 2px rgba(16,24,40,.04),0 16px 40px -18px rgba(16,24,40,.22);--b1:rgba(47,111,228,.2);--b2:rgba(11,27,54,.14);--c1:rgba(118,118,128,.12)}
+@media(prefers-color-scheme:dark){:root{--texto:#fcfcfc;--texto-2:#a9a9af;--destaque:#fcfcfc;--sobre:#0b1b36;--alerta:#ffb340;--sup:rgba(255,255,255,.05);--sup-2:rgba(255,255,255,.09);--sep:rgba(255,255,255,.12);--app:#07090d;
+--borda:rgba(255,255,255,.09);--sombra:0 24px 48px -24px rgba(0,0,0,.6);--b1:rgba(47,111,228,.28);--b2:rgba(11,27,54,.95);--c1:rgba(255,255,255,.09)}}
+*{box-sizing:border-box}html,body{margin:0}
+body{font:17px/1.55 -apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI','Helvetica Neue',system-ui,sans-serif;color:var(--texto);background:var(--app);-webkit-font-smoothing:antialiased;min-height:100vh}
+.fundo{position:fixed;inset:0;z-index:-1;background:radial-gradient(ellipse 55% 60% at 8% 6%,var(--b1),transparent 70%),radial-gradient(ellipse 50% 55% at 94% 92%,var(--b2),transparent 70%),var(--app)}
+main{max-width:920px;margin:0 auto;padding:48px 20px 64px;display:grid;gap:20px}
+.marca{display:flex;align-items:center;gap:12px;font-weight:600;color:var(--destaque)}
+.marca span{width:40px;height:40px;border-radius:11px;background:var(--destaque);color:var(--sobre);display:grid;place-items:center;font-size:15px;letter-spacing:.02em}
+@media(prefers-color-scheme:dark){.marca span{background:#fcfcfc;color:#0b1b36}}
+h1{font-size:clamp(30px,5.2vw,46px);line-height:1.12;letter-spacing:-.025em;margin:28px 0 14px;color:var(--destaque);max-width:20ch;text-wrap:balance}
+h2{font-size:22px;letter-spacing:-.01em;margin:0 0 14px;color:var(--destaque)}
+p{margin:0 0 12px}.sub{font-size:19px;color:var(--texto-2);max-width:56ch}
+.vidro{background:var(--sup);border:1px solid var(--borda);border-radius:24px;padding:26px;box-shadow:var(--sombra);backdrop-filter:blur(24px) saturate(1.4);-webkit-backdrop-filter:blur(24px) saturate(1.4)}
+.baixar{display:grid;gap:14px;justify-items:start;margin-top:22px}
+.bt{display:inline-flex;align-items:center;gap:10px;min-height:56px;padding:0 28px;border-radius:99px;background:var(--destaque);color:var(--sobre);font-weight:600;font-size:18px;text-decoration:none;border:0;cursor:pointer}
+@media(prefers-color-scheme:dark){.bt{background:#fcfcfc;color:#0b1b36}}
+.bt:focus-visible,a:focus-visible,button:focus-visible{outline:3px solid var(--azul);outline-offset:3px}
+.bt.s{background:var(--c1);color:var(--texto);font-size:16px;min-height:48px;padding:0 22px}
+.nota{font-size:15px;color:var(--texto-2);margin:0}
+a{color:inherit}
+.lista{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.lista li{display:grid;grid-template-columns:28px 1fr;gap:12px;align-items:start}
+.lista svg{margin-top:3px;color:var(--azul)}
+.lista b{color:var(--destaque)}
+.dois{display:grid;grid-template-columns:1fr 1fr;gap:20px}@media(max-width:720px){.dois{grid-template-columns:1fr}main{padding-top:28px}.vidro{padding:22px;border-radius:20px}}
+ol{margin:0;padding-left:22px;display:grid;gap:8px}
+.aviso{margin-top:14px;padding:12px 14px;border-radius:14px;background:var(--sup-2);box-shadow:inset 0 0 0 1px var(--sep);font-size:15px}
+.aviso b{color:var(--alerta)}
+details{border-top:1px solid var(--sep);padding:14px 0}details:first-of-type{border-top:0;padding-top:0}details:last-child{padding-bottom:0}
+summary{cursor:pointer;font-weight:600;color:var(--destaque);min-height:32px}details p{margin:10px 0 0;color:var(--texto-2)}
+footer{color:var(--texto-2);font-size:15px;padding-top:8px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="fundo" aria-hidden="true"></div>
+<main>
+<header>
+ <div class="marca"><span aria-hidden="true">EM</span>Estúdio de Marketing</div>
+ <h1>O imóvel entra na carteira e sai divulgado no mesmo dia</h1>
+ <p class="sub">Vídeo, post, story, carrossel e texto de portal, com a marca e o CRECI da imobiliária, sem ninguém ir filmar e sem esperar a agência. Você cadastra o imóvel uma vez e o material sai pronto para publicar.</p>
+ <div class="baixar" id="baixar">
+  <a class="bt" id="principal" href="#instalar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg><span id="principalTxt">Baixar o estúdio</span></a>
+  <p class="nota" id="linha">Gratuito, para Mac e Windows.</p>
+  <p class="nota" id="outro" hidden></p>
+  <p class="nota" id="comecou" role="status" hidden>O download começou. Se nada acontecer, toque no botão acima.</p>
+ </div>
+ <div class="aviso" id="celular" hidden><b>O estúdio roda em computador.</b> Abra esta página num Mac ou num computador com Windows para baixar. <button class="bt s" type="button" id="copia" style="margin-top:10px">Copiar o link</button> <span id="copiado" role="status"></span></div>
+</header>
+
+<section class="vidro" aria-labelledby="t1">
+ <h2 id="t1">O que muda no seu dia</h2>
+ <ul class="lista">
+  <li><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg><span><b>Imóvel novo divulgado no dia em que chega.</b> Da ficha saem o vídeo vertical das fotos, o post, o story, o carrossel e o texto do portal.</span></li>
+  <li><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg><span><b>Toda peça com a cara da imobiliária.</b> Cores, logo, telefone e CRECI entram sozinhos, e o sistema confere se cada número veio da ficha antes de liberar.</span></li>
+  <li><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg><span><b>Fotos prontas para anunciar.</b> Luz e cor acertadas em um toque, com a marca d'água da imobiliária para rede social e WhatsApp.</span></li>
+  <li><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg><span><b>O proprietário vê o que foi feito pelo imóvel dele.</b> Um relatório pronto para enviar mostra cada divulgação e cada visita.</span></li>
+  <li><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg><span><b>O corretor cria, o marketing aprova.</b> Nada vai ao ar sem revisão, e o que foi aprovado fica guardado para baixar de novo.</span></li>
+ </ul>
+</section>
+
+<section class="dois" id="instalar">
+ <div class="vidro" id="cxMac">
+  <h2>Instalar no Mac</h2>
+  <ol><li>Baixe e abra o arquivo.</li><li>Arraste o Estúdio de Marketing para a pasta Aplicativos.</li><li>Abra o estúdio pela pasta Aplicativos.</li></ol>
+  <p class="aviso"><b>Na primeira vez o Mac avisa que não conseguiu verificar o aplicativo.</b> Abra Ajustes do Sistema, entre em Privacidade e Segurança e clique em Abrir Mesmo Assim. Só é preciso uma vez.</p>
+  <p class="nota" style="margin-top:12px">Para macOS 13 ou mais novo, com chip Apple ou Intel. <a id="lkMac" href="#" hidden>Baixar para Mac</a></p>
+ </div>
+ <div class="vidro" id="cxWin">
+  <h2>Instalar no Windows</h2>
+  <ol><li>Baixe e abra o arquivo.</li><li>A instalação é feita sozinha e o estúdio abre no fim.</li><li>Nas próximas vezes, abra pelo atalho da área de trabalho.</li></ol>
+  <p class="aviso"><b>Se aparecer "O Windows protegeu o computador"</b>, clique em Mais informações e depois em Executar assim mesmo. Só é preciso uma vez.</p>
+  <p class="nota" style="margin-top:12px">Para Windows 10 ou 11, de 64 bits. <a id="lkWin" href="#" hidden>Baixar para Windows</a></p>
+ </div>
+</section>
+
+<section class="vidro" aria-labelledby="t3">
+ <h2 id="t3">Perguntas comuns</h2>
+ <details><summary>É gratuito mesmo?</summary><p>É. Não tem mensalidade, período de teste nem cadastro. Você baixa, instala e usa.</p></details>
+ <details><summary>Onde ficam os meus imóveis e as minhas fotos?</summary><p>No seu computador. O estúdio não tem servidor: os imóveis, as fotos e as peças ficam guardados só no aparelho em que você usa.</p></details>
+ <details><summary>Preciso de inteligência artificial para usar?</summary><p>Não. As peças saem da ficha do imóvel. Se você já tem conta no Claude ou no ChatGPT, pode conectar a sua para o estúdio escrever os textos e escolher a capa e a ordem das fotos do vídeo.</p></details>
+ <details><summary>Como recebo as versões novas?</summary><p>O estúdio avisa quando sai uma versão nova e faz a troca sozinho, sem mexer no que você já criou.</p></details>
+ <details><summary>Funciona no celular?</summary><p>A instalação é para computador. O material que o estúdio gera é feito para o celular: vídeo vertical, story e post prontos para o Instagram e o WhatsApp.</p></details>
+</section>
+<footer><p>Estúdio de Marketing da imobiliária. Feito pela Dataceler. <span id="rodape"></span></p></footer>
+</main>
+<script>
+// O gerador (app/publicar.mjs) grava aqui a versão publicada. A página também lê o versao.json ao abrir, para nunca oferecer versão velha.
+var FIXO=/*MANIFESTO*/null,CODIGO=/*CODIGO*/"";
+(function(){
+ var $=function(i){return document.getElementById(i)},ua=navigator.userAgent||'',plat=(navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||'';
+ var movel=/Android|iPhone|iPad|iPod/i.test(ua)||(/Mac/i.test(plat)&&navigator.maxTouchPoints>1),sis=movel?'':/Win/i.test(plat)||/Windows/i.test(ua)?'windows':/Mac/i.test(plat)||/Macintosh/i.test(ua)?'mac':'';
+ var NOME={mac:'Mac',windows:'Windows'},mb=function(n){return Math.round(n/1048576)+' MB'},quer=/[?#&]baixar\b/.test(location.search+location.hash),ja=false;
+ function seguro(u){try{var x=new URL(u,location.href);return x.protocol==='https:'||x.origin===location.origin?x.href:''}catch(e){return ''}}
+ function pinta(d){if(!d||!d.arquivos)return;var A=d.arquivos,mac=A.mac&&seguro(A.mac.url),win=A.windows&&seguro(A.windows.url);
+  if(mac){$('lkMac').href=mac;$('lkMac').hidden=false}if(win){$('lkWin').href=win;$('lkWin').hidden=false}
+  var eu=sis&&A[sis]&&seguro(A[sis].url),o=sis==='mac'?'windows':'mac',ou=A[o]&&seguro(A[o].url);
+  if(movel){$('celular').hidden=false;$('principal').hidden=true;$('linha').textContent='Versão '+d.versao+', gratuita, para Mac e Windows.';return}
+  if(eu){$('principal').href=eu;$('principal').setAttribute('download','');$('principalTxt').textContent='Baixar para '+NOME[sis];$('linha').textContent='Versão '+d.versao+' · '+mb(A[sis].tamanho)+' · gratuito';
+   if(ou){$('outro').hidden=false;$('outro').innerHTML='Usa '+NOME[o]+'? <a></a>';var a=$('outro').querySelector('a');a.href=ou;a.textContent='Baixar para '+NOME[o]}
+   if(quer&&!ja){ja=true;$('comecou').hidden=false;setTimeout(function(){location.href=eu},400)}}
+  else{$('linha').textContent='Versão '+d.versao+', gratuita. Escolha o seu sistema abaixo.'}
+  if(sis==='windows')$('instalar').insertBefore($('cxWin'),$('cxMac'))}
+ if(FIXO)pinta(FIXO);
+ fetch('versao.json',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(m){if(m&&typeof m.dados==='string')pinta(JSON.parse(m.dados))}).catch(function(){});
+ if(CODIGO&&seguro(CODIGO)){var s=$('rodape'),a=document.createElement('a');a.href=seguro(CODIGO);a.textContent='Código aberto, licença MIT';a.rel='noopener';s.appendChild(a)}
+ $('copia').addEventListener('click',function(){var u=location.href.split('#')[0].split('?')[0];(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){$('copiado').textContent='Link copiado.'},function(){$('copiado').textContent=u})});
+})();
+</script>
+</body>
+</html>

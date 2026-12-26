@@ -72,7 +72,7 @@ const AIG={
    diz('Preparando o vídeo.');const v=await filmePeca(p),mb=v&&v.blob?Math.round(v.blob.size/104857.6)/10:0;
    if(!v||!v.blob||!/mp4/i.test((v.ext||'')+v.blob.type))throw Error('Este navegador gravou o vídeo num formato que o Instagram não aceita. Abra o sistema no Chrome ou no Safari atualizados e monte o vídeo de novo.');
    if(v.blob.size>IG_MAX_MB*1048576)throw Error(`O vídeo ficou com ${String(mb).replace('.',',')} MB e o envio daqui vai até ${IG_MAX_MB} MB. Baixe o arquivo e publique pelo aplicativo do Instagram.`);
-   diz('Abrindo a publicação no Instagram.');const {id}=await igPede('cria',{tipo:c.tipo,conta:c.conta,legenda:p.texto||'',ia:igTemIA(p)});
+   diz('Abrindo a publicação no Instagram.');const {id}=await igPede('cria',{tipo:c.tipo,conta:c.conta,legenda:p.texto||'',ia:igTemIA(p),capaMs:Math.round((v.capaSeg||0)*1000)});
    diz(`Enviando o vídeo, ${String(mb).replace('.',',')} MB.`);await igPede('envia',{id,video:await igBase64(v.blob)});
    diz('O Instagram está preparando o vídeo. Costuma levar menos de um minuto.');let pronto=false;
    for(const s of IG_ESPERAS){await new Promise(r=>setTimeout(r,s*1000));const e=await igPede('estado',{tipo:c.tipo,id});if(e.erro)throw Error(e.erro);if(e.estado==='FINISHED'){pronto=true;break}}

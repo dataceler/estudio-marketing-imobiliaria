@@ -78,6 +78,24 @@ async function iaLeFotos(i,novas){if(!temIA()||!novas.length)return;avisa('Lendo
    A lista mostra a conta embaixo do nome; a página tem as contas (com o limite usado de cada uma), a chave, o programa oficial, o modelo e o uso. */
 const PROGS={claude:'Claude Code',chatgpt:'Codex'}, SIG={claude:'Cl',chatgpt:'GPT'}, PLANO_MOD={sonnet:'Claude Sonnet, o mais rápido',opus:'Claude Opus, o mais capaz',haiku:'Claude Haiku, o mais leve'};
 const pe=k=>S.ia.ponte?.[k]||null;   // o que o programa local vê desta IA neste computador
+/* Capa e ordem do vídeo pela IA: ela vê as fotos pequenas, escolhe a capa, a sequência e o que fica de fora. */
+const ROT_MAX=24, ESQ_ROT={type:'object',additionalProperties:false,required:['capa','motivo_capa','ordem','fora'],properties:{capa:{type:'integer'},motivo_capa:{type:'string'},ordem:{type:'array',items:{type:'integer'}},fora:{type:'array',items:{type:'object',additionalProperties:false,required:['numero','motivo'],properties:{numero:{type:'integer'},motivo:{type:'string'}}}}}};
+const rotCabem=dur=>Math.max(2,Math.floor(((+dur||15)-((+dur||15)>=25?3.2:2.7))/1.2));   // mesma conta do filme.js: quantas fotos entram na duração
+async function iaRoteiro(i,dur){if(!temIA())throw Error('Nenhuma IA conectada.');const fs=i.fotos.slice(0,ROT_MAX),n=fs.length,cabem=rotCabem(dur);if(n<2)throw Error('O passeio precisa de pelo menos duas fotos.');
+ const imagens=await Promise.all(fs.map(f=>mini(srcDe(f),384))),limpa=(s,t)=>String(s||'').replace(/\s+/g,' ').trim().slice(0,t);
+ const r=await iaPede({sistema:'Você monta vídeos curtos de imóveis para o Instagram a partir das fotos do anúncio: escolhe a foto de capa e a ordem em que as fotos aparecem. Responda só com o que foi pedido.',esquema:ESQ_ROT,imagens,
+  texto:`São ${n} fotos de um imóvel (${i.tipo||'imóvel'}, ${i.bairro||'sem bairro informado'}), numeradas de 1 a ${n} na ordem em que foram enviadas. Ambiente anotado em cada uma: ${fs.map((f,k)=>`${k+1} ${semNome(f.amb)?'sem nome':f.amb}`).join('; ')}.
+O vídeo tem ${+dur||15} segundos e comporta até ${cabem} fotos.
+Escolha:
+1. capa: a foto que mais faz alguém parar para olhar. Prefira foto clara, nítida, em linha reta, que mostre o melhor do imóvel (vista, sala ampla, fachada bonita, lazer). Evite banheiro, área de serviço, planta e foto escura ou cortada.
+2. ordem: a sequência do vídeo. A primeira foto é o gancho, então comece pela capa ou por outra foto forte. Depois siga o caminho de quem visita: de fora para dentro, área social antes da íntima, fotos do mesmo ambiente juntas, e termine com lazer ou vista se houver.
+3. fora: as fotos que não devem entrar: quase igual a outra que já entrou, escura, tremida, torta, com bagunça, planta baixa, ou o que passar de ${cabem} fotos. Diga o motivo em até seis palavras.
+Cada número aparece uma vez só, em "ordem" ou em "fora". Não deixe de fora a única foto de um ambiente importante. Use pelo menos duas fotos. Em motivo_capa, uma frase curta em português dizendo por que essa foto é a capa. Julgue só pelo que as fotos mostram: não invente característica do imóvel.`});
+ const ok=x=>Number.isInteger(x)&&x>=1&&x<=n,ord=[...new Set((r.ordem||[]).filter(ok).map(x=>x-1))];let fora=[];
+ (r.fora||[]).forEach(x=>{if(x&&ok(x.numero)&&!ord.includes(x.numero-1)&&!fora.some(y=>y.k===x.numero-1))fora.push({k:x.numero-1,motivo:limpa(x.motivo,60)})});
+ if(ord.length<2)throw Error('A IA não devolveu uma ordem que dê para usar.');
+ fs.forEach((f,k)=>{if(!ord.includes(k)&&!fora.some(y=>y.k===k))ord.push(k)});for(let k=ROT_MAX;k<i.fotos.length;k++)ord.push(k);   // foto que a IA esqueceu, ou que não foi enviada, continua no vídeo
+ return {ord,capa:ok(r.capa)&&ord.includes(r.capa-1)?r.capa-1:ord[0],motivo:limpa(r.motivo_capa,140),fora}}
 const posta=(u,o)=>fetch(u,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(o)});
 const logadas=k=>(pe(k)?.contas||[]).filter(c=>c.logada), contaEmUso=k=>{const L=logadas(k);return L.find(c=>c.id===S.ia.qual[k])||L[0]||null};
 const planoNome=p=>p?'plano '+p[0].toUpperCase()+p.slice(1):'', rotulo=(k,c)=>[c?.conta||`Conta do ${IAS[k].n}${c?.id==='computador'?' deste computador':''}`,planoNome(c?.plano)].filter(Boolean).join(' · ');

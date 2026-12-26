@@ -11,7 +11,7 @@ function mudaPreco(i,v){i.preco=v;const p=doIm(i.id).find(x=>x.f.preco!==v&&!['r
 const grana=v=>typeof v==='number'?v:+dig(String(v??'').replace(/,\d{1,2}\s*$/,''))||0;
 /* muda nome, CRECI ou telefone sem estragar o texto das peças: refaz o que ninguém editou e troca só a assinatura no resto */
 function comAssinatura(fn){const antes=S.pecas.map(p=>[p.texto===gera(p),assinatura(p.quem),ass(p.quem).fone]);fn();S.pecas.forEach((p,k)=>{const [igual,a,f]=antes[k],n=ass(p.quem).fone;if(igual)return refaz(p);p.texto=p.texto.replace(a,assinatura(p.quem));if(f&&dig(f).length>=8&&f!==n)p.texto=p.texto.replaceAll(f,n)})}
-const sincFotos=i=>S.pecas.filter(p=>p.im===i.id&&p.st==='revisar').forEach(p=>{p.f.fotos=[...i.fotos];p.foto=0;p.vid.ord=null});
+const sincFotos=i=>{S.pecas.filter(p=>p.im===i.id&&p.st==='revisar').forEach(p=>{p.f.fotos=[...i.fotos];p.foto=0;p.vid={...p.vid,ord:null,capa:null,ia:null}});if(S.criar.im===i.id)vidZera(S.criar.vid)};
 function versao(p){p.ant.push({ver:p.ver,titulo:p.titulo,texto:p.texto,modelo:p.modelo,foto:p.foto});p.ver++}
 
 /* cadastro de imóvel */
@@ -80,7 +80,13 @@ const A={
  tocar:()=>{const pf=filmeDaTela();if(pf&&filmeReal(pf)){filmeDe(pf);return render()}if(rota()[0]!=='revisar')return;const p=pc(S.rev),ps=ehPasseio(p),t=ps?trechos(p):p.f.fotos,q=k=>ps?{fx:t[k%t.length]}:{foto:k%t.length};let n=0;para();toca=setInterval(()=>{const e=$('#pv');if(!e||rota()[0]!=='revisar')return para();n++;e.innerHTML=arte(p,{...q(n),toca:true,andando:n<t.length});if(n>=t.length)para()},1100);$('#pv').innerHTML=arte(p,{...q(0),toca:true,andando:true})},
  vidEst:d=>{S.criar.vid.est=d.v;render()},
  camMove:d=>{const c=S.criar,i=im(c.im),o=[...caminho(i.fotos,c.vid.ord)],a=o.indexOf(+d.k),b=a+ +d.v;if(a<0||b<0||b>=o.length)return;[o[a],o[b]]=[o[b],o[a]];c.vid.ord=o;render();avisa(`${i.fotos[+d.k].amb} agora é a parada ${b+1} do passeio.`)},
- camAuto:()=>{S.criar.vid.ord=null;render();avisa('Voltou à ordem sugerida.')},
+ camAuto:()=>{vidZera(S.criar.vid);render();avisa('Voltou à ordem sugerida.')},
+ camCapa:d=>{const c=S.criar,i=im(c.im),k=+d.k;if(!i||!caminho(i.fotos,c.vid.ord).includes(k))return;c.vid.capa=k;render();avisa(`${i.fotos[k].amb} agora é a capa do vídeo.`)},
+ camVolta:d=>{const c=S.criar,i=im(c.im),k=+d.k,o=[...caminho(i.fotos,c.vid.ord)];if(!i||!i.fotos[k]||o.includes(k))return;o.push(k);c.vid.ord=o;render();avisa(`${i.fotos[k].amb} voltou para o fim do vídeo.`)},
+ /* a IA olha as fotos e propõe capa, ordem e o que fica de fora; a pessoa confere e muda o que quiser */
+ camIA:async()=>{const c=S.criar,i=im(c.im),v=c.vid;if(!i||camIAon||i.fotos.length<2)return;if(!temIA())return avisa('Conecte uma IA em Ajustes para ela escolher a capa e a ordem.');camIAon=i.id;render();avisa('A IA está olhando as fotos. Leva até um minuto.');
+  try{const r=await comLimite(iaRoteiro(i,+v.dur||15),170);if(S.criar.im===i.id&&S.criar.vid===v&&i.fotos.length>=r.ord.length){Object.assign(v,{ord:r.ord,capa:r.capa,ia:{capa:r.capa,motivo:r.motivo,fora:r.fora}});avisa(`A IA escolheu a capa e a ordem. Capa: ${i.fotos[r.capa].amb}.${r.fora.length?` ${pl(r.fora.length,'foto ficou','fotos ficaram')} de fora.`:''}`)}}
+  catch(e){avisa(`${e&&e.message||'A IA não respondeu.'} A ordem de antes continua valendo.`)}finally{camIAon=0;render()}},
  trechoFora:d=>{const p=pc(S.rev),o=caminho(p.f.fotos,p.vid.ord).filter(k=>k!==+d.k);if(o.length<2)return;guarda();const a=p.f.fotos[+d.k].amb;p.vid={...p.vid,ord:o};avisa(`${a} saiu do vídeo. O passeio será montado de novo sem esse trecho.`,true);render()},
  publicada:d=>{const p=pc(+d.id);guarda();p.pub=p.foi=true;p.tirada=false;conta(p.im,FMT[p.fmt][0]+' publicado');avisa('Marcado como no ar. Entra no relatório do proprietário.',true);render()},
  copia:d=>{const p=pc(+d.id);copiar(d.v==='link'?linkDe(p):p[d.v],d.v==='link'?'Link copiado. Quem clicar já chega dizendo qual é o imóvel.':d.v==='titulo'?'Título copiado.':'Texto copiado.')},
@@ -145,7 +151,7 @@ document.addEventListener('input',e=>{const t=e.target,d=t.dataset,v=t.value;
 document.addEventListener('change',e=>{const t=e.target,d=t.dataset;
  if(d.ficha==='preco'){const i=aqui(),b=S.base.preco;if(b&&i.preco&&Math.abs(i.preco-b)/b>.2)S.pend=true,abre(`<div class="cor"><h2>O preço mudou bastante</h2><p>Foi de ${real(b)} para ${real(i.preco)}. Está certo?</p><div class="linha"><button class="bt p" data-a="precoOk">Está certo</button><button class="bt" data-a="precoVolta">Voltar para ${real(b)}</button></div></div>`);else if(i.preco!==b){conta(i.id,`Preço atualizado para ${preco(i)}`);S.base.preco=i.preco}}
  if(d.ficha==='quem')render();
- if(d.criar==='im'){S.criar.im=+t.value;S.criar.dest='';S.criar.quem=null;S.criar.vid.ord=null;render()}
+ if(d.criar==='im'){S.criar.im=+t.value;S.criar.dest='';S.criar.quem=null;vidZera(S.criar.vid);render()}
  if(d.vid==='mov'){S.criar.vid.mov=t.value;render()}
  if(['quem','pv'].includes(d.criar)){S.criar[d.criar]=t.value;render()}
  if('mim' in d){S.mIm=+t.value;render()}
@@ -168,4 +174,4 @@ function render(){para();const [r,id]=rota(),h=location.hash,f=document.activeEl
  $('#tela').innerHTML=S.tranca?T.entrar():(T[r]||T.hoje)(id);document.title=($('#tela h1')?.textContent||'Início')+' · Marketing da imobiliária';menu();desenhaAgente();posFer();agendaSalva();
  if(h!==ult){scrollTo(0,0);ult=h;$('#tela').focus({preventScroll:true})}else if(chave){const n=$(f.tagName.toLowerCase()+chave);if(n&&n!==document.activeElement)n.focus({preventScroll:true})}}
 addEventListener('hashchange',()=>{if(J.open)J.close();if(!['ajustes','inicio'].includes(rota()[0]))S.ia.ver='';render()});if(!/[?&]exemplo\b/.test(location.search)&&!LS.pega('pronto')&&!location.hash)location.hash='inicio';
-Object.assign(A,AF,AI,typeof AS==='object'?AS:{},AG,AC,typeof AIG==='object'?AIG:{},typeof AAU==='object'?AAU:{},typeof AAD==='object'?AAD:{},typeof ACP==='object'?ACP:{},{filmeDeNovo:()=>{const p=filmeDaTela();if(p){FILMES.delete(filmeChave(p));filmeDe(p);render()}}});render();(async()=>{const veio=await restaura();contaInicia();await filmesVoltam();await iaInicia();gPronto=true;if(typeof auInicia==='function')auInicia();if(typeof adInicia==='function')adInicia();if(veio||temIA()||temPonte()||S.tranca)render()})();
+Object.assign(A,AF,AI,typeof AS==='object'?AS:{},AG,AC,typeof AIG==='object'?AIG:{},typeof AAU==='object'?AAU:{},typeof AAD==='object'?AAD:{},typeof ACP==='object'?ACP:{},typeof ACD==='object'?ACD:{},{filmeDeNovo:()=>{const p=filmeDaTela();if(p){FILMES.delete(filmeChave(p));filmeDe(p);render()}}});render();(async()=>{const veio=await restaura();contaInicia();await filmesVoltam();await iaInicia();gPronto=true;if(typeof auInicia==='function')auInicia();if(typeof adInicia==='function')adInicia();if(veio||temIA()||temPonte()||S.tranca)render()})();

@@ -25,6 +25,8 @@ const ROTA=[/fachada|frente|predio/,/sala|estar|living/,/cozinha|copa/,/varanda|
 const lugar=f=>{const a=sa(f.amb||''),k=ROTA.findIndex(r=>r.test(a));return k<0?ROTA.length:k};
 const caminhoAuto=fs=>fs.map((f,k)=>k).sort((a,b)=>lugar(fs[a])-lugar(fs[b])||a-b);
 const caminho=(fs,ord)=>{const n=fs.length,ok=Array.isArray(ord)&&ord.length>1&&ord.every(k=>Number.isInteger(k)&&k>=0&&k<n)&&new Set(ord).size===ord.length;return ok?ord:caminhoAuto(fs)};
+const capaDe=(fs,v)=>{const cm=caminho(fs,v.ord);return Number.isInteger(v.capa)&&cm.includes(v.capa)?v.capa:cm[0]};   // a foto de capa: a escolhida, se ainda está no vídeo; senão a primeira
+const vidZera=v=>Object.assign(v,{ord:null,capa:null,ia:null});
 const ehPasseio=p=>p.fmt==='video'&&p.vid.est==='passeio';
 const trechos=p=>caminho(p.f.fotos,p.vid.ord).map(k=>p.f.fotos[k]);
 
@@ -40,7 +42,7 @@ const S={
  {id:5,cod:'LN-021',tipo:'Casa',neg:'venda',bairro:'Lago Norte',preco:2400000,cond:0,q:4,v:4,m:380,dest:'Casa térrea com jardim',det:'Terreno plano e área de lazer.',aut:true,dias:0,quem:0,fotos:[]},
  {id:6,cod:'TA-145',tipo:'Apartamento',neg:'venda',bairro:'Taguatinga',preco:420000,cond:460,q:2,v:1,m:61,dest:'Cozinha planejada e suíte',det:'Dois quartos, sendo uma suíte, com armários.',aut:true,dias:0,quem:-1,fotos:[F('03-cozinha','Cozinha'),F('05-suite','Suíte'),F('07-banheiro','Banheiro')]}],
  pecas:[],prox:1,
- criar:{im:6,fmts:Object.keys(FMT),modelo:'cheia',dest:'',mom:'novo',data:'sábado, das 10h às 13h',quem:null,pv:'post',modo:'',vid:{dur:15,mus:'calma',nar:'sem',est:'passeio',mov:'suave',ord:null}},
+ criar:{im:6,fmts:Object.keys(FMT),modelo:'cheia',dest:'',mom:'novo',data:'sábado, das 10h às 13h',quem:null,pv:'post',modo:'',vid:{dur:15,mus:'calma',nar:'sem',est:'passeio',mov:'suave',ord:null,capa:null,ia:null}},
  rev:null,slide:0,fIm:'todos',ordem:'urgencia',busca:'',fMat:'aprovada',mIm:0,aba:'marca',resp:{},
  hist:{3:[[34,'Post publicado no Instagram'],[34,'Anúncio publicado nos portais']]},
  conversa:[],aberta:false,gerando:null,ini:1,iniIm:null,lead:null,desf:null,base:null};
@@ -118,7 +120,7 @@ const roteiro=p=>`${p.titulo}. ${p.f.tipo} com ${fatos(p.f).join(', ')} em ${p.f
 const gera=p=>legenda(p.f,p.fmt==='texto'?p.frase:p.titulo,{mom:p.mom,quem:p.quem,data:p.data,fmt:p.fmt,op:p.op,ia:p.iaTxt});
 const refaz=p=>{p.texto=gera(p)};
 function nova(id,fmt,o={}){const i=im(id),q=o.quem??i.quem,mom=o.mom||'novo',t=o.dest||i.dest;
- const p={id:S.prox++,im:id,fmt,modelo:o.modelo||'cheia',titulo:fmt==='texto'?tituloPortal(i):t,foto:0,st:o.st||'revisar',ver:1,pub:false,foi:false,mom,quem:q,data:mom==='visita'?o.data||'':'',ia:'',op:0,frase:t,env:false,por:S.eu,cliques:0,vid:{...S.criar.vid,ord:null,...(o.vid||{})},ant:[],f:{...i,fotos:[...i.fotos]}};
+ const p={id:S.prox++,im:id,fmt,modelo:o.modelo||'cheia',titulo:fmt==='texto'?tituloPortal(i):t,foto:0,st:o.st||'revisar',ver:1,pub:false,foi:false,mom,quem:q,data:mom==='visita'?o.data||'':'',ia:'',op:0,frase:t,env:false,por:S.eu,cliques:0,vid:{...S.criar.vid,ord:null,capa:null,ia:null,...(o.vid||{})},ant:[],f:{...i,fotos:[...i.fotos]}};
  p.texto=legenda(p.f,t,{mom,quem:q,data:p.data,fmt,op:0});S.pecas.push(p);return p}
 nova(1,'video');nova(1,'carrossel',{modelo:'moldura'});nova(2,'post',{modelo:'cartao'});nova(2,'story',{modelo:'mosaico'});
 [['post','manchete',9],['texto','cheia',3]].forEach(([a,b,c])=>{const p=nova(3,a,{modelo:b,st:'aprovada'});p.pub=p.foi=true;p.cliques=c});

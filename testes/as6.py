@@ -34,6 +34,8 @@ try:
                 nf=J("im(6).fotos.length"); J("(()=>{location.hash='imovel/6';})()"); w(); J("document.querySelector('#arqs').dataset.p=6"); g.set_input_files("#arqs",[R+"04-varanda.jpg",R+"07-banheiro.jpg"])
                 W(f"/reconhec|Não deu|Dê o nome/.test(document.querySelector('#aviso').innerText)",timeout=170000); print("  aviso:",J("document.querySelector('#aviso').innerText")); a=J(f"im(6).fotos.slice({nf}).map(f=>f.amb)")
                 ok("claude: ambientes lidos pela imagem, de verdade",a==["Varanda","Banheiro"],a)
+                J("S.criar.im=1;location.hash='video'"); w(700); g.click("[data-a=camIA]"); W("!camIAon",timeout=175000); v=J("S.criar.vid"); print("  aviso:",J("document.querySelector('#aviso').innerText"),"| motivo:",(v.get("ia") or {}).get("motivo"))
+                ok("claude: capa e ordem do vídeo escolhidas olhando as fotos, de verdade",bool(v.get("ia")) and isinstance(v.get("ord"),list) and len(v["ord"])>=2 and v.get("capa") in v["ord"],v)
                 J("S.aba='ia';location.hash='ajustes'"); w(); J("S.ia.ver='claude';render()"); w(); g.click("[data-a=desc][data-k=claude]"); w(); g.click("[data-a=iaVer][data-k='']"); w()
         cons=[]; g.on("console",lambda m:cons.append(m.text) if m.type=="error" else None)
         J("location.hash='revisar'"); w(); vid=J("S.pecas.find(p=>p.fmt==='video').id"); J(f"S.rev={vid};render()"); w(); g.click("#pv .tocar"); g.wait_for_selector("#pv video",timeout=60000)

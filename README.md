@@ -14,7 +14,7 @@ de ninguém no meio: os imóveis, as fotos e as peças ficam guardados só no ap
 | Função | O que sai |
 |---|---|
 | Divulgar imóvel | Todas as peças de um imóvel de uma vez |
-| Vídeo das fotos | Vídeo vertical de 15 ou 30 segundos, com a câmera passando de um ambiente ao outro |
+| Vídeo das fotos | Vídeo vertical de 15 ou 30 segundos, com a câmera passando de um ambiente ao outro. Com uma IA conectada, ela escolhe a capa, a ordem das fotos e o que fica de fora; você confere e muda o que quiser |
 | Post e story | Arte pronta para o Instagram, em PNG |
 | Texto de anúncio | Título e descrição para o portal, sem telefone no texto |
 | Tratar fotos | Luz e cor acertadas em um toque, com antes e depois. Com o ChatGPT conectado: luz de fotógrafo, céu azul, tirar a bagunça e mobiliar ambiente vazio |
@@ -33,8 +33,8 @@ nem de nenhum outro programa.
 
 | Sistema | Arquivo | Como instalar |
 |---|---|---|
-| Mac (chip Apple ou Intel) | `Estudio-de-Marketing-1.0.0-mac.dmg` | Abra o arquivo e arraste o Estúdio de Marketing para a pasta Aplicativos |
-| Windows 10 ou 11, 64 bits | `Estudio-de-Marketing-1.0.0-windows.exe` | Dois cliques. Instala só para o seu usuário, sem pedir senha de administrador, e cria o atalho na área de trabalho |
+| Mac com macOS 13 ou mais novo (chip Apple ou Intel) | `Estudio-de-Marketing-1.1.0-mac.dmg` | Abra o arquivo e arraste o Estúdio de Marketing para a pasta Aplicativos |
+| Windows 10 ou 11, 64 bits | `Estudio-de-Marketing-1.1.0-windows.exe` | Dois cliques. Instala só para o seu usuário, sem pedir senha de administrador, e cria o atalho na área de trabalho |
 
 Os instaladores ainda não levam a assinatura digital paga da Apple e da Microsoft, então o sistema
 mostra um aviso na primeira vez que você abre:
@@ -44,8 +44,26 @@ mostra um aviso na primeira vez que você abre:
 - **No Windows:** aparece "O Windows protegeu o computador". Clique em "Mais informações" e depois
   em "Executar assim mesmo".
 
-Para atualizar, baixe o instalador novo e instale por cima: os seus imóveis e peças continuam lá.
-Não há atualização automática.
+### Atualização
+
+O estúdio instalado busca versão nova sozinho, de tempos em tempos. Quando acha, baixa o instalador
+em segundo plano, confere e pergunta se você quer atualizar agora ou quando fechar. A troca não
+mexe nos seus imóveis, peças nem contas.
+
+- **O que sai do seu computador:** só a consulta a um arquivo público (`versao.json`) no endereço
+  de atualizações. Nenhum dado seu é enviado.
+- **Como o estúdio sabe que a versão é verdadeira:** o arquivo de versão vem assinado, e o estúdio
+  só aceita a assinatura feita com a chave de quem publica. Depois confere o tamanho e o sha512 do
+  instalador baixado. Arquivo que não confere é apagado.
+- **Para desligar:** menu Ajuda, "Atualizar sozinho". No mesmo menu dá para buscar na hora.
+- **No Mac,** enquanto o aplicativo não tem a assinatura paga da Apple, a troca é feita pelo
+  próprio estúdio depois que ele fecha. Se ele estiver fora da pasta Aplicativos ou numa pasta
+  sem permissão de escrita, o instalador novo é aberto para você arrastar, como na primeira vez.
+- **No Windows,** o instalador novo roda em silêncio e abre o estúdio de novo. Esse caminho ainda
+  não foi testado num computador com Windows.
+
+Um estúdio gerado sem endereço de atualizações (campo `estudio.atualizacoes` do `package.json`
+vazio) não busca nada: aí, para atualizar, instale o instalador novo por cima.
 
 ## Outros jeitos de abrir
 
@@ -166,7 +184,7 @@ responde não existem aqui: os dois dependem do aviso em tempo real da Meta.
 Um painel com abas separadas para o Meta Ads e o Google Ads: investido, impressões, cliques,
 custo por clique, conversas iniciadas e cadastros (Meta) ou conversões (Google), custo por
 resultado, um gráfico por dia e as tabelas de campanhas e de anúncios. Dali também se cria
-campanha e se ativa ou pausa uma campanha.
+campanha, se ativa ou pausa, e se abre uma campanha para ver a análise do anúncio e editar.
 
 | Plataforma | O que a imobiliária faz uma vez | O que depende de terceiros |
 |---|---|---|
@@ -186,8 +204,38 @@ que já tinha criado.
 
 | Plataforma | De onde sai o anúncio | O que você escolhe | O que a chave ou o projeto precisa |
 |---|---|---|---|
-| Meta Ads | De uma peça aprovada: a imagem do post, do story, o primeiro card do carrossel ou o vídeo do imóvel, com a legenda como texto | A Página, o destino (um link ou a conversa no WhatsApp ligado à Página), a cidade com raio de 17 a 80 km, a idade, o valor por dia e os dias no ar | `ads_management`, `pages_show_list` e `pages_read_engagement`. Para o WhatsApp da Página, também `pages_manage_ads` |
-| Google Ads | Da ficha do imóvel: títulos de até 30 letras, descrições de até 90 e palavras-chave do tipo e do bairro, num anúncio de texto da pesquisa | A página do imóvel no seu site, a cidade, o valor por dia e os dias no ar | O nível de acesso Explorer do projeto, o mesmo da leitura |
+| Meta Ads | De uma peça aprovada: a imagem do post, do story, o primeiro card do carrossel ou o vídeo do imóvel, com a legenda como texto | O tipo da campanha (tabela abaixo), a Página, até 5 cidades, a idade, interesses, onde aparece (Instagram, Facebook ou os dois), o valor por dia e os dias no ar | `ads_management`, `pages_show_list` e `pages_read_engagement`. Para o WhatsApp da Página e para cadastro, também `pages_manage_ads` |
+| Google Ads | Da ficha do imóvel: títulos de até 30 letras, descrições de até 90 e palavras-chave do tipo e do bairro, num anúncio de texto da pesquisa | A página do imóvel no seu site, até 5 cidades, o tipo de correspondência das palavras, as palavras negativas, o teto por clique, frases de destaque, o telefone, o valor por dia e os dias no ar | O nível de acesso Explorer do projeto, o mesmo da leitura |
+
+Tipos de campanha na Meta:
+
+| Tipo | Para quê | O que a Meta cobra e procura |
+|---|---|---|
+| Visitas a um link | Levar para a página do imóvel ou para o seu WhatsApp por link | Tráfego, buscando clique no link |
+| Conversa no WhatsApp | Abrir a conversa com o número ligado à Página | Tráfego, com destino no WhatsApp |
+| Cadastros | A pessoa deixa nome e telefone num formulário da própria Meta | Cadastros, com um formulário que a Página já tem |
+| Alcance | Mostrar o anúncio para mais gente da região, em lançamento | Reconhecimento, buscando alcance |
+
+No Google o estúdio cria só campanha de pesquisa.
+
+### Ver e editar uma campanha
+
+"Ver e editar" abre a campanha como ela está na plataforma, inclusive as que não foram criadas
+pelo estúdio. O que você grava muda a campanha de verdade, na hora.
+
+| | Meta Ads | Google Ads |
+|---|---|---|
+| O que a tela mostra | Situação, análise de cada anúncio com o motivo quando a Meta reprova, valor por dia, data de fim, cidades, idade, interesses e onde aparece | Situação, análise e força do anúncio, valor por dia, data de fim, cidades, palavras-chave, negativas, o anúncio e as pesquisas dos últimos 30 dias que trouxeram clique |
+| O que dá para mudar | Nome, valor por dia, data de fim, idade, raio (com uma cidade só) e o texto e o título do anúncio | Nome, valor por dia, data de fim, acrescentar e tirar palavra-chave, acrescentar e tirar negativa, negativar uma pesquisa com um toque, e os títulos, as descrições e a página do anúncio |
+| O que fica na plataforma | Trocar cidade, interesses, imagem ou vídeo; campanha com mais de um conjunto ou mais de um anúncio | Campanha que não é de pesquisa, orçamento dividido com outras campanhas, mais de um grupo ou mais de um anúncio |
+
+- **Gasto.** Aumentar o valor por dia ou esticar a data de fim de uma campanha ativa pede
+  confirmação, com o antes e o depois. O programa local recusa essa mudança sem a confirmação,
+  mesmo que o pedido não venha da tela. Diminuir grava direto.
+- **Texto do anúncio na Meta.** A Meta não deixa editar um anúncio pronto: o estúdio cria uma
+  versão nova com a mesma imagem ou vídeo e troca no anúncio, e a Meta analisa de novo.
+- **A Meta limita a 4 mudanças de valor por hora** em cada conjunto. Passou disso, o estúdio avisa.
+- **O estúdio nunca apaga campanha.** Para encerrar, pause.
 
 O que você precisa saber antes de usar:
 
@@ -199,6 +247,16 @@ O que você precisa saber antes de usar:
 - **Categoria de habitação.** A campanha vai sem categoria especial. A regra de categoria especial
   de habitação da Meta e a do Google valem para anúncio mostrado nos Estados Unidos, no Canadá e,
   na Meta, na Europa. Se você anuncia para esses lugares, crie a campanha na própria plataforma.
+- **Cadastros.** O estúdio usa um formulário que a Página já tem; ele não cria formulário. A
+  Página precisa ter aceitado os termos de anúncios de cadastro da Meta, e o estúdio avisa quando
+  falta. Quem se cadastra fica na Central de Leads da Meta: o estúdio não recebe nem guarda esses
+  dados.
+- **Várias cidades.** Com uma cidade vale o raio de 17 a 80 km. Com mais de uma, vale a cidade
+  inteira de cada uma, sem raio, porque a Meta avisa que raio com vários lugares pode dar erro.
+- **Só Instagram ou só Facebook.** A documentação da Meta traz exemplos só com o Instagram, e uma
+  página dela diz que o Facebook precisa estar junto. Se a Meta recusar, escolha os dois.
+- **Frases de destaque e telefone no Google.** São criados antes da campanha, num pedido próprio.
+  Se a campanha falhar depois, eles ficam na conta sem uso: não gastam nem aparecem.
 - **Vídeo.** O vídeo do estúdio tem 720 pontos de largura, e um guia da Meta pede 1.200. Se a Meta
   recusar o vídeo, use a imagem do post.
 - **Google.** O destino tem de ser a página do imóvel no seu site: link de WhatsApp não é aceito.
@@ -207,8 +265,8 @@ O que você precisa saber antes de usar:
 - **Gasto.** Num dia a plataforma pode gastar um pouco mais que o valor por dia e compensar nos
   outros. O estúdio limita o valor por dia a R$ 5.000 e a duração a 90 dias.
 
-O painel e a criação de campanha passaram nos testes com uma Meta e um Google simulados. Nada
-disso foi ligado a uma conta de anúncios de verdade: os campos seguem a documentação oficial lida
+O painel, a criação, a leitura e a edição de campanha passaram nos testes com uma Meta e um
+Google simulados. Nada disso foi ligado a uma conta de anúncios de verdade: os campos seguem a documentação oficial lida
 em dezembro de 2026, mas só a primeira campanha real mostra se a plataforma aceita tudo.
 
 ## Vários usuários
@@ -259,8 +317,33 @@ menus, vem de `app/recursos/mac/*.lproj/InfoPlist.strings`. Para os instaladores
 do sistema, falta assinar: no Mac, com um certificado Developer ID e a conferência da Apple; no
 Windows, com um certificado de assinatura de código.
 
+### Publicar uma versão
+
+A página de download e o arquivo de versão são estáticos: cabem em qualquer hospedagem de arquivos
+com HTTPS, sem servidor nosso.
+
+```bash
+npm run chave          # uma vez só: cria a chave que assina as atualizações
+npm run instaladores   # gera os dois instaladores da versão do package.json
+npm run publicar       # monta dist/publicar/: index.html, versao.json e os instaladores
+```
+
+Antes, preencha no `package.json`, em `estudio`: `atualizacoes` (o endereço público da pasta, com
+`https://` e barra no fim; é nele que os aplicativos instalados procuram versão nova, então não
+pode mudar depois) e, se quiser, `pagina` (o link que você divulga) e `codigo` (o endereço do
+repositório, que aparece no rodapé da página). Depois suba o conteúdo de `dist/publicar/` para esse
+endereço, os instaladores antes do `versao.json`. O link com `?baixar` no fim já começa o download
+do instalador do sistema de quem abriu.
+
+A chave privada das atualizações fica nas Chaves do Mac (item `estudio-marketing-atualizacao`) e
+nunca vai para o projeto. Guarde uma cópia no cofre de senhas: quem perde essa chave não consegue
+mais atualizar os aplicativos já instalados, e quem a obtém consegue publicar uma versão falsa.
+O texto da página fica em `app/pagina/index.html` e as notas de cada versão em
+`app/pagina/notas.json`.
+
 Os roteiros de teste ficam em `testes/` e usam Playwright em Python com o Chrome instalado.
-O `testes/app6.py` abre o aplicativo já empacotado, como pelo ícone. O `testes/au6.py` exercita a automação de comentários contra uma Meta de mentira, e o `testes/ad6.py` faz o mesmo com o painel de anúncios, inclusive a entrada pelo Google. O `testes/cp6.py` cria, ativa e pausa campanha contra a Meta e o Google de mentira. O `testes/bx6.py` confere o
+O `testes/ro6.py` cobre a escolha de capa e ordem do vídeo pela IA, com uma IA de mentira. O `testes/at6.py` cobre a atualização: assinatura errada, instalador trocado, a página de download e, no Mac, a troca de versão de verdade numa cópia do aplicativo.
+O `testes/app6.py` abre o aplicativo já empacotado, como pelo ícone. O `testes/au6.py` exercita a automação de comentários contra uma Meta de mentira, e o `testes/ad6.py` faz o mesmo com o painel de anúncios, inclusive a entrada pelo Google. O `testes/cp6.py` cria, ativa e pausa campanha contra a Meta e o Google de mentira, e o `testes/ce6.py` cobre os tipos novos, a leitura e a edição. O `testes/bx6.py` confere o
 download do programa oficial com um registro de mentira. O `testes/cr6.py` é o único que usa conta
 de verdade: abre a página de entrada no seu navegador, espera você autorizar, faz um pedido real
 pela conta nova e sai dela no fim.

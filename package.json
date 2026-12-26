@@ -1,17 +1,24 @@
 {
   "name": "estudio-marketing-imobiliaria",
   "productName": "Estudio de Marketing",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Estúdio de marketing da imobiliária: anúncios, posts, vídeos e fotos tratadas, no seu computador.",
   "author": "Dataceler",
   "license": "MIT",
   "private": true,
   "main": "app/principal.mjs",
+  "estudio": {
+    "atualizacoes": "",
+    "pagina": "",
+    "chave": ""
+  },
   "scripts": {
     "app": "electron .",
     "mac": "electron-builder --mac",
     "win": "electron-builder --win",
-    "instaladores": "electron-builder --mac --win"
+    "instaladores": "electron-builder --mac --win",
+    "chave": "node app/publicar.mjs chave",
+    "publicar": "node app/publicar.mjs pagina"
   },
   "devDependencies": {
     "electron": "45.8.2",
@@ -27,6 +34,7 @@
     },
     "files": [
       "app/principal.mjs",
+      "app/atualiza.mjs",
       "servidor.mjs",
       "estudio.html",
       "LICENSE",

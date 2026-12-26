@@ -4,8 +4,8 @@
    desliza com a foto e o cartão final cabe entre y = 180 e y = 833. Não usa nenhuma global do aplicativo.
 
    filmeSuporta()  -> boolean
-   fazFilme({fotos:[{src,amb}],dur,ficha:{titulo,linha,bairro,preco,fone,corretor,imob,creci,cor},logo,musica,aviso,sinal,progresso})
-     -> Promise<{blob,mime,ext,segundos,capa,usadas,som,quadros,codec}>
+   fazFilme({fotos:[{src,amb}],dur,capa,ficha:{titulo,linha,bairro,preco,fone,corretor,imob,creci,cor},logo,musica,aviso,sinal,progresso})
+     -> Promise<{blob,mime,ext,segundos,capa,capaSeg,usadas,som,quadros,codec}>   (capa: posição da foto que vira a capa; sem ela, a primeira)
    Fotos em data: ou blob: (ou no mesmo endereço da página). Em file://, foto por caminho relativo suja o canvas e a gravação é recusada. */
 const {filmeSuporta,fazFilme}=(()=>{
 const W=720,H=1280,FPS=30,X=.5,MIN=1.2,MAX=6.5;           // quadro, transição, piso e teto de tempo por foto (s)
@@ -198,8 +198,8 @@ async function fazFilme(o){
       if(t>=tc){ctx.globalAlpha=ease(Math.min(1,(t-tc)/.5));ctx.drawImage(fimC,0,0);ctx.globalAlpha=1}
       if(av)ctx.drawImage(av,0,SEG.t);
     };
-    let capa;
-    try{quadro(Math.min(.9,D/3));capa=await new Promise((ok,erro)=>cv.toBlob(b=>b?ok(b):erro(new Error('capa')),'image/jpeg',.86))}
+    let capa;const ic=Number.isInteger(o.capa)&&o.capa>0&&o.capa<n?o.capa:0,capaSeg=ic?ic*passo+X+Math.min(.9,(passo-X)/3):Math.min(.9,D/3);
+    try{quadro(capaSeg);capa=await new Promise((ok,erro)=>cv.toBlob(b=>b?ok(b):erro(new Error('capa')),'image/jpeg',.86))}
     catch(e){throw new Error('Não deu para ler as fotos. Envie as fotos de novo pelo aplicativo.')}
     vivo();
 
@@ -240,7 +240,7 @@ async function fazFilme(o){
     });
     prog(1);
     const codec=rec.mimeType||mime||'video/webm',curto=codec.split(';')[0];
-    return {blob:new Blob(partes,{type:curto}),mime:curto,ext:/mp4/.test(curto)?'mp4':'webm',segundos:Math.round(T*100)/100,capa,usadas:n,som:!!buf,quadros,codec};
+    return {blob:new Blob(partes,{type:curto}),mime:curto,ext:/mp4/.test(curto)?'mp4':'webm',segundos:Math.round(T*100)/100,capa,capaSeg:Math.round(capaSeg*1000)/1000,usadas:n,som:!!buf,quadros,codec};
   }finally{fim.reverse().forEach(f=>{try{f()}catch(e){}})}
 }
 return {filmeSuporta,fazFilme};
