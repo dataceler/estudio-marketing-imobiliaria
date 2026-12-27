@@ -1,5 +1,6 @@
 # Roteiro de teste do Estúdio de marketing da imobiliária. Rode: python3 testes/ceu6.py
 # Precisa de Python com Playwright e do Chrome instalado.
+from entrada import ENTRADA, ABRE, espera
 import pathlib as _pl, tempfile as _tf, wave as _wv, math as _mt, struct as _st
 _RAIZ=str(_pl.Path(__file__).resolve().parent.parent)+"/"
 _SAIDA=_tf.mkdtemp(prefix="mkt-testes-")+"/"
@@ -13,10 +14,10 @@ O=_SAIDA+""
 ok=lambda n,c,x="":print(("ok   " if c else "FALHA")+" "+n,x if not c else "")
 sv=subprocess.Popen(["node","servidor.mjs"],cwd=D,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
 try:
-    time.sleep(1.2)
+    espera(5191)
     with sync_playwright() as p:
         b=p.chromium.launch(channel="chrome",timeout=15000); er=[]
-        g=b.new_page(viewport={"width":1440,"height":900}); g.on("pageerror",lambda e:er.append(str(e))); g.goto("http://127.0.0.1:5191/?exemplo"); J=g.evaluate; w=lambda t=300:g.wait_for_timeout(t)
+        g=b.new_page(viewport={"width":1440,"height":900}); g.on("pageerror",lambda e:er.append(str(e))); g.goto("http://127.0.0.1:5191"+ABRE); J=g.evaluate; w=lambda t=300:g.wait_for_timeout(t)
         g.wait_for_function("() => (gPronto)",timeout=8000); J("Object.assign(S.fer,{org:'im',im:3,n:0});location.hash='fotos'"); w(600)
         ok("sem ChatGPT: oferece conectar",J("!!document.querySelector('.iaf [data-a=vaiIA]')"))
         g.click(".iaf [data-a=vaiIA]"); w(); ok("vai para a aba de IA",J("location.hash==='#ajustes'&&S.aba==='ia'")); g.click("[data-a=iaAssina][data-k=chatgpt]"); w(1500)

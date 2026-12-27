@@ -2,6 +2,7 @@
 # Painel de anúncios: os números do Meta Ads e do Google Ads, só leitura, na conta da própria imobiliária.
 # Usa uma Meta e um Google de mentira nesta máquina, inclusive a página de entrada do Google: nada sai para as contas de verdade.
 # Precisa de Python com Playwright e do Chrome instalado.
+from entrada import ENTRADA, ABRE, espera
 import pathlib as _pl, tempfile as _tf, os, shutil, subprocess, time, json, threading, urllib.parse, urllib.request, hashlib, base64, re
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -55,7 +56,7 @@ class Fora(BaseHTTPRequestHandler):
             if "FROM ad_group_ad" in c: return self.manda(200,[{"results":[{"adGroupAd":{"status":"ENABLED","ad":{"id":"21","type":"RESPONSIVE_SEARCH_AD","responsiveSearchAd":{"headlines":[{"text":"Apartamento no Sudoeste"},{"text":"Agende sua visita"},{"text":"Terceiro"}]}}},"campaign":{"name":"Pesquisa apartamentos"},"adGroup":{"name":"Sudoeste"},"metrics":{"costMicros":str(15000000*n),"impressions":str(400*n),"clicks":str(20*n),"conversions":1.5*n}}]}])
         self.manda(404,{"error":{"message":"não existe"}})
 fora=ThreadingHTTPServer(("127.0.0.1",FORA_PORTA),Fora); threading.Thread(target=fora.serve_forever,daemon=True).start()
-amb={"HOME":CASA,"PATH":os.path.dirname(shutil.which("node"))+":/usr/bin:/bin","PORTA":PORTA,"MKT_DADOS":CASA+"estudio","IG_GRAFO":FORA,"GG_AUTH":FORA+"/google/auth","GG_TOKEN":FORA+"/google/token","GG_ADS":FORA}
+amb={"HOME":CASA,"PATH":os.path.dirname(shutil.which("node"))+":/usr/bin:/bin","PORTA":PORTA,"MKT_ENTRADA":ENTRADA,"MKT_DADOS":CASA+"estudio","IG_GRAFO":FORA,"GG_AUTH":FORA+"/google/auth","GG_TOKEN":FORA+"/google/token","GG_ADS":FORA}
 falhas=[]
 def ok(n,c,x=""):
     print(("ok   " if c else "FALHA")+" "+n,x if not c else "")
@@ -67,14 +68,14 @@ def recusa(n,cam,corpo,cod,origem=U):
 insights=lambda: [c for c in M["chamadas"] if c["p"].endswith("/insights")]
 sv=subprocess.Popen(["node",_RAIZ+"servidor.mjs"],cwd=_RAIZ,env=amb,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
 try:
-    time.sleep(1.2)
+    espera(PORTA)
     recusa("0 pedido de outro site é recusado","/anuncios/meta/contas",{"chave":CHAVE},403,"http://evil.example"); recusa("0 rota que não existe","/anuncios/meta/apaga",{"chave":CHAVE},404)
     recusa("0 período maior que três meses é recusado","/anuncios/meta/numeros",{"chave":CHAVE,"conta":"900100200300","de":"2026-01-01","ate":"2026-12-01"},400); recusa("0 conta com letra é recusada","/anuncios/meta/numeros",{"chave":CHAVE,"conta":"act_1/../me","de":"2026-12-01","ate":"2026-12-02"},400)
     recusa("0 Google: ID de cliente fora do formato é recusado","/anuncios/google/entrar",{"id":"evil.example","segredo":GSEG},400)
     t=urllib.request.urlopen(U+"/anuncios/google/volta?code=x&state=inventado").read().decode(); ok("0 volta do Google com estado desconhecido não vale",'não vale mais' in t and M["token"]==[],t[:200])
     with sync_playwright() as p:
         b=p.chromium.launch(channel="chrome",timeout=15000); er=[]
-        g=b.new_page(viewport={"width":1440,"height":900}); cx=g.context; g.on("pageerror",lambda x:er.append(str(x))); g.goto(U+"/?exemplo"); J=g.evaluate; w=lambda t=300:g.wait_for_timeout(t)
+        g=b.new_page(viewport={"width":1440,"height":900}); cx=g.context; g.on("pageerror",lambda x:er.append(str(x))); g.goto(U+ABRE); J=g.evaluate; w=lambda t=300:g.wait_for_timeout(t)
         tela=lambda:J("document.querySelector('#tela').innerText")
         def W(e,timeout=8000):       # espera por consulta: a página proíbe código montado em texto
             fim=time.time()+timeout/1000
@@ -94,7 +95,7 @@ try:
         ok("3 Meta: campanhas com situação e custo por resultado",'Lançamento Sudoeste' in t and 'Ativa' in t and 'Pausada' in t and 'R$\xa0240,00' in t and 'R$\xa04,00' in t and 'R$\xa02,50' in t,t[900:1900])
         ok("3 Meta: nome vindo de fora não vira código na tela",J("!document.querySelector('.adtab b')") and 'Casas <b>Lago</b> Norte' in t)
         ok("3 Meta: anúncio com miniatura só de servidor da Meta",J("document.querySelectorAll('.adan img').length")==1 and J("document.querySelector('.adan img').src").startswith("https://scontent.fbcdn.net/") and 'Vídeo do apartamento' in t)
-        i=insights(); ok("4 a chave vai para a Meta no cabeçalho, com o período e a atribuição da conta",len(i)==3 and all(c["auth"]=="Bearer "+CHAVE and "access_token" not in c["q"] and c["q"]["use_unified_attribution_setting"]==["true"] for c in i) and J("!JSON.stringify(S).includes('chave-de-mentira')") and J("localStorage.getItem('mkt.ads.meta.chave')")==CHAVE,i[:1])
+        i=insights(); ok("4 a chave vai para a Meta no cabeçalho, com o período e a atribuição da conta",len(i)==3 and all(c["auth"]=="Bearer "+CHAVE and "access_token" not in c["q"] and c["q"]["use_unified_attribution_setting"]==["true"] for c in i) and J("!JSON.stringify(S).includes('chave-de-mentira')") and J("!localStorage.getItem('mkt.ads.meta.chave')&&temChave('ads.meta.chave')&&LS.pega('ads.meta.chave')===''"),i[:1])
         g.screenshot(path=_SAIDA+"ad6-meta.png",full_page=True)
         g.hover(".adgraf .adhit:nth-of-type(5)"); w(200); ok("5 passar o mouse numa coluna mostra o valor e o dia",J("(()=>{const t=document.querySelector('.adtip');return !t.hidden&&t.innerText})()").startswith('R$\xa010,50'),J("document.querySelector('.adtip').outerHTML"))
         J("render()"); w(400); ok("6 voltar à tela não consulta de novo antes de dez minutos",len(insights())==3)
@@ -109,11 +110,11 @@ try:
         W("S.ads.google.dados&&!AD.rodando",timeout=15000); w(300); t=tela()
         f=M["token"][0]; ok("9 a troca do código leva a prova que só este computador tem",f["grant_type"]==["authorization_code"] and base64.urlsafe_b64encode(hashlib.sha256(f["code_verifier"][0].encode()).digest()).decode().rstrip("=")==M["desafio"] and f["redirect_uri"]==[U+"/anuncios/google/volta"],f)
         ok("10 Google: totais, conversões e custo por conversão",'Imobiliária Exemplo Google' in t and 'R$\xa0140,00' in t and '3.500' in t and '175' in t and 'Conversões\n10,5' in t.replace('\n\n','\n') and 'R$\xa013,33' in t and 'Pesquisa apartamentos' in t and 'Apartamento no Sudoeste · Agende sua visita' in t,t[:1000])
-        gs=[c for c in M["chamadas"] if c["m"]=="POST"]; ok("10 Google: a consulta leva o acesso renovado e o período da conta",all(c["auth"]=="Bearer acesso-dois" for c in gs) and any("segments.date BETWEEN '" in c["c"] for c in gs) and J("localStorage.getItem('mkt.ads.g.renova')")==RENOVA and J("!JSON.stringify(S).includes('renova-de-mentira')&&!JSON.stringify(S).includes('segredo-de-mentira')"),gs[-1])
+        gs=[c for c in M["chamadas"] if c["m"]=="POST"]; ok("10 Google: a consulta leva o acesso renovado e o período da conta",all(c["auth"]=="Bearer acesso-dois" for c in gs) and any("segments.date BETWEEN '" in c["c"] for c in gs) and J("!localStorage.getItem('mkt.ads.g.renova')&&temChave('ads.g.renova')&&temChave('ads.g.segredo')") and J("!JSON.stringify(S).includes('renova-de-mentira')&&!JSON.stringify(S).includes('segredo-de-mentira')"),gs[-1])
         g.screenshot(path=_SAIDA+"ad6-google.png",full_page=True)
         M["modo"]="teste"; g.click("[data-a=adAgora]"); W("S.ads.google.erro&&!AD.rodando"); w(200); ok("11 projeto no nível de teste: explica que falta pedir o Explorer",'peça o acesso Explorer' in tela(),tela()[:400]); M["modo"]="ok"
         w(1000); g.reload(); W("typeof gPronto!=='undefined'&&gPronto"); w(600); ok("12 ao abrir de novo, as conexões e os últimos números continuam lá",J("adLigado('meta')&&adLigado('google')&&S.ads.meta.dados.dias.length===7&&S.ads.aba==='google'"))
-        J("location.hash='anuncios'"); w(400); g.click("[data-a=adSai][data-v=google]"); w(); ok("13 desconectar apaga a autorização deste aparelho",J("!localStorage.getItem('mkt.ads.g.renova')&&!localStorage.getItem('mkt.ads.g.segredo')&&!S.ads.google.dados") and 'Conectar o Google Ads' in tela())
+        J("location.hash='anuncios'"); w(400); g.click("[data-a=adSai][data-v=google]"); w(); ok("13 desconectar apaga a autorização deste aparelho",J("!temChave('ads.g.renova')&&!temChave('ads.g.segredo')&&!S.ads.google.dados") and 'Conectar o Google Ads' in tela())
         g.set_viewport_size({"width":390,"height":844}); g.click("[data-a=adAba][data-v=meta]"); w(500); ok("14 no celular a página não estoura a largura",J("document.documentElement.scrollWidth<=window.innerWidth+1"),J("document.documentElement.scrollWidth")); g.screenshot(path=_SAIDA+"ad6-celular.png",full_page=True)
         ok("sem erro de JavaScript",not er,er); b.close()
 finally:

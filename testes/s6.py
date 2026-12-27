@@ -14,7 +14,7 @@ ok=lambda n,c,x="":print(("ok   " if c else "FALHA")+" "+n,x if not c else "")
 with sync_playwright() as p:
     b=p.chromium.launch(channel="chrome",timeout=15000); er=[]
     g=b.new_page(viewport={"width":1440,"height":900},accept_downloads=True); g.on("pageerror",lambda e:er.append(str(e))); g.goto(U); J=g.evaluate; w=lambda t=300:g.wait_for_timeout(t)
-    g.wait_for_function("gPronto",timeout=8000); ok("ações de saída ligadas",J("typeof AS==='object'&&A.baixar===AS.baixar&&A.baixarTudo===AS.baixarTudo&&A.partilha===AS.partilha"))
+    g.wait_for_function("()=>gPronto",timeout=8000); ok("ações de saída ligadas",J("typeof AS==='object'&&A.baixar===AS.baixar&&A.baixarTudo===AS.baixarTudo&&A.partilha===AS.partilha"))
     # aprova as peças do imóvel 1 (vídeo e carrossel) e cria post e texto
     J("(()=>{['post','texto','story'].forEach(f=>nova(1,f));S.pecas.filter(p=>p.im===1).forEach(p=>{p.st='aprovada'});S.fMat='aprovada';location.hash='material'})()"); w(500)
     g.screenshot(path=O+"material.png")

@@ -26,10 +26,17 @@ de ninguém no meio: os imóveis, as fotos e as peças ficam guardados só no ap
 Antes de liberar uma peça, o sistema confere se todo número veio da ficha, se o CRECI está no texto
 e se o contrato de intermediação está marcado.
 
+O estúdio tem modo claro, modo escuro e automático, que segue o computador. A troca fica no pé do
+menu e em Ajustes, e a escolha fica guardada no aparelho.
+
 ## Instalar
 
 O estúdio é um aplicativo de instalar, para Mac e para Windows. Não precisa de Node, de terminal
 nem de nenhum outro programa.
+
+Os instaladores prontos ainda não têm página de download. Enquanto isso, dá para gerar os seus (veja
+[Para quem vai mexer no código](#para-quem-vai-mexer-no-código)) ou usar um dos
+[outros jeitos de abrir](#outros-jeitos-de-abrir).
 
 | Sistema | Arquivo | Como instalar |
 |---|---|---|
@@ -67,16 +74,18 @@ vazio) não busca nada: aí, para atualizar, instale o instalador novo por cima.
 
 ## Outros jeitos de abrir
 
-**Sem instalar nada:** abra o arquivo `estudio.html` no Chrome. Funciona, mas sem a assinatura do
-Claude ou do ChatGPT e sem publicar no Instagram.
+**Sem instalar nada:** abra o arquivo `estudio.html` no Chrome. Funciona, mas sem
+inteligência artificial, sem Instagram e sem os anúncios, que passam pelo programa do estúdio.
 
 **Pelo terminal, no navegador:** com o [Node.js](https://nodejs.org) instalado, rode
 
 ```bash
+git clone https://github.com/dataceler/estudio-marketing-imobiliaria.git
+cd estudio-marketing-imobiliaria
 node servidor.mjs
 ```
 
-e abra `http://127.0.0.1:5191`. No macOS, dois cliques em `abrir.command` fazem as duas coisas.
+e abra o link que ele mostra: é a sua entrada, não passe para ninguém. No macOS, dois cliques em `abrir.command` fazem as duas coisas.
 
 O que você faz no aplicativo instalado fica guardado no aplicativo, e o que você faz no navegador
 fica no navegador: um não enxerga os imóveis do outro.
@@ -93,7 +102,7 @@ variado, o ambiente de cada foto é reconhecido pela imagem e dá para pedir aju
 | Jeito de ligar | Como funciona | O que precisa |
 |---|---|---|
 | Assinatura | Usa o plano que você já paga. O sistema chama o programa oficial instalado no seu computador, e a senha não passa por ele | Usar o aplicativo instalado (ou abrir pelo `servidor.mjs`) |
-| Chave de API | Você cola a chave em Ajustes. Ela fica só no navegador e vai direto para quem fornece a IA | Conta de API na Anthropic ou na OpenAI |
+| Chave de API | Você cola a chave em Ajustes. Ela fica no cofre do computador (no aplicativo instalado) e vai direto para quem fornece a IA | Conta de API na Anthropic ou na OpenAI |
 
 Em Ajustes, na aba Conexões, cada IA tem a sua página:
 
@@ -272,8 +281,25 @@ em dezembro de 2026, mas só a primeira campanha real mostra se a plataforma ace
 ## Vários usuários
 
 O marketing cria a própria senha e a de cada corretor, em Ajustes. O corretor vê só os imóveis dele
-e manda as peças para o marketing aprovar. A senha é uma tranca de uso no mesmo aparelho: ela
-não protege os dados de quem tem acesso ao computador.
+e manda as peças para o marketing aprovar. Marca, equipe, contas ligadas e apagar tudo são só do
+marketing.
+
+## Segurança
+
+- **Crie a senha.** Com ela, imóveis, fotos, peças, vídeos e contatos ficam cifrados no computador e
+  só abrem com a senha de quem usa. Sem ela, qualquer pessoa neste aparelho abre o estúdio.
+- **Senha esquecida não volta**, nem por nós. Anote num lugar seguro. Recomeçar apaga tudo.
+- **As chaves** (IA, Instagram, anúncios) ficam no cofre do sistema: Chaves do Mac ou proteção de
+  dados do Windows. Você cola uma vez e a tela não mostra mais: quem fala com a IA, com a Meta e com o
+  Google é o programa do estúdio, não a página. Enquanto o aplicativo não tem a assinatura paga da Apple, o Mac pode pedir a
+  senha do computador uma vez depois de cada atualização, para liberar o cofre ao estúdio.
+- **A tela trava** depois de 30 minutos parada: guarda o que você fez, esquece os dados e pede a senha.
+  Com a automação de comentários ligada ela só esconde a tela, para continuar respondendo. Dá para
+  mudar o tempo em Ajustes.
+- **Antes de trocar ou vender o computador**, use Recomeçar, em Ajustes: apaga dados, senhas,
+  chaves e as contas de IA que o estúdio abriu.
+
+O que é protegido, o que não é e o que sai do computador estão em [SECURITY.md](SECURITY.md).
 
 ## O que você precisa saber
 
@@ -297,6 +323,17 @@ não protege os dados de quem tem acesso ao computador.
 A tela é JavaScript puro, sem dependência e sem etapa de compilação. Os arquivos ficam em
 `fonte/` e `python3 fonte/juntar.py` monta o `estudio.html`. O programa local é o `servidor.mjs`,
 em Node, também sem dependência.
+
+Regras que valem para todo código novo: valor que vem de fora ou foi digitado entra na tela por `esc`;
+chave de acesso entra na lista `SECRETO` (`fonte/ia.js`) e na `SECRETA` (`servidor.mjs`), só o programa
+local a usa (`pedeComCofre`) e a página só pergunta se ela existe (`temChave`); a página nunca fala
+direto com endereço de fora; botão que recebe imóvel ou peça entra em `DE_IMOVEL` ou `DE_PECA`; ação do marketing
+entra em `SO_DONO` ou `CONEXAO` (`fonte/seguranca.js`); endereço novo entra na regra de conteúdo do
+`fonte/juntar.py` e do `servidor.mjs`, nos dois.
+
+As cores dos modos claro e escuro moram no começo de `fonte/estilo.css`, em variáveis. Tela nova usa
+a variável, nunca a cor fixa; só a arte das peças tem cor própria, porque ela sai igual nos dois
+modos. A escolha é o `TEMA`, em `fonte/index.html`.
 
 O aplicativo instalado é uma casca em Electron (`app/principal.mjs`): ela liga o `servidor.mjs`
 dentro do próprio aplicativo e mostra a mesma página numa janela, sem dar à página acesso a
@@ -342,7 +379,9 @@ O texto da página fica em `app/pagina/index.html` e as notas de cada versão em
 `app/pagina/notas.json`.
 
 Os roteiros de teste ficam em `testes/` e usam Playwright em Python com o Chrome instalado.
-O `testes/ro6.py` cobre a escolha de capa e ordem do vídeo pela IA, com uma IA de mentira. O `testes/at6.py` cobre a atualização: assinatura errada, instalador trocado, a página de download e, no Mac, a troca de versão de verdade numa cópia do aplicativo.
+O `testes/seg6.py` cobre a segurança do programa local e do que fica no disco, e o `testes/pa6.py`, os papéis, as senhas, a trava e o texto mal-intencionado em todas as telas: rode os dois depois de qualquer mudança. O `testes/entrada.py` não é roteiro: dá aos outros a entrada do programa local.
+O `testes/fr6.py` procura vazamento pela tela, como quem abre as ferramentas do navegador: chaves, rede, o que fica guardado, tela travada e imóvel de outro corretor.
+O `testes/te6.py` cobre a aparência: a escolha guardada, o automático e o contraste do texto em todas as telas, nos dois modos. O `testes/ro6.py` cobre a escolha de capa e ordem do vídeo pela IA, com uma IA de mentira. O `testes/at6.py` cobre a atualização: assinatura errada, instalador trocado, a página de download e, no Mac, a troca de versão de verdade numa cópia do aplicativo.
 O `testes/app6.py` abre o aplicativo já empacotado, como pelo ícone. O `testes/au6.py` exercita a automação de comentários contra uma Meta de mentira, e o `testes/ad6.py` faz o mesmo com o painel de anúncios, inclusive a entrada pelo Google. O `testes/cp6.py` cria, ativa e pausa campanha contra a Meta e o Google de mentira, e o `testes/ce6.py` cobre os tipos novos, a leitura e a edição. O `testes/bx6.py` confere o
 download do programa oficial com um registro de mentira. O `testes/cr6.py` é o único que usa conta
 de verdade: abre a página de entrada no seu navegador, espera você autorizar, faz um pedido real

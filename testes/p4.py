@@ -35,7 +35,7 @@ with sync_playwright() as p:
     # 5 gerar com ordem própria e tirar trecho
     g.click(".so-largo [data-a=gerar]"); w(200)
     ok("3 passo diz de onde vem",J("document.querySelector('.passos').innerText").count('Neste aparelho')>=1 and 'passeio pelas fotos' in J("document.querySelector('.passos').innerText"),J("document.querySelector('.passos').innerText"))
-    g.wait_for_function("!S.gerando",timeout=20000); w(300)
+    g.wait_for_function("()=>!S.gerando",timeout=20000); w(300)
     np=J("(()=>{const p=S.pecas.filter(x=>x.fmt==='video').pop();S.rev=p.id;render();return [p.vid.est,p.vid.mov,p.vid.ord,p.im]})()"); w()
     ok("5 peça guarda tipo, movimento e ordem",np==['passeio','suave',[1,0,2],6],np)
     tr=J("[...document.querySelectorAll('.trechos li b')].map(x=>x.textContent)"); ok("5 trechos na ordem escolhida",tr==['1. Suíte','2. Cozinha','3. Banheiro'],tr)

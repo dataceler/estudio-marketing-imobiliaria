@@ -12,7 +12,7 @@ import {Readable} from 'node:stream'; import {pipeline} from 'node:stream/promis
 const NOME='Estúdio de Marketing', MAC=process.platform==='darwin', WIN=process.platform==='win32', SIS=MAC?'mac':WIN?'windows':'';
 const TESTE=!!process.env.MKT_TESTE;                      // MKT_ATUALIZA_* e MKT_VERSAO só valem nos roteiros de teste
 const MAX_MANIFESTO=65536, MAX_INSTALADOR=700e6, CADA=6*3600e3, PRIMEIRA=TESTE?600:25000;
-const E={fase:'parado',versao:'',pct:0,erro:'',arquivo:'',notas:[],quando:0,aoFechar:false,perguntou:''};   // o que o menu Ajuda mostra
+const E={fase:'parado',versao:'',pct:0,erro:'',arquivo:'',sha:'',notas:[],quando:0,aoFechar:false,perguntou:''};   // o que o menu Ajuda mostra
 let cfg=null, rodando=null, janelaDe=()=>null, aoMudar=()=>{};
 const diz=t=>{if(TESTE)console.log('ATUALIZA '+t)};
 const pasta=()=>path.join(app.getPath('userData'),'atualizacao'), arqPref=()=>path.join(app.getPath('userData'),'atualiza.json');
@@ -56,11 +56,11 @@ async function baixa(v){const dir=pasta(),fim=path.join(dir,v.nome),tmp=fim+'.pa
 // No Mac o aplicativo ainda não tem a assinatura paga da Apple, então a troca é feita por um roteiro pequeno, depois que o aplicativo fecha:
 // monta o instalador, confere que é o mesmo aplicativo, troca a pasta e abre de novo. Se não der, o instalador é aberto para a pessoa arrastar.
 const TROCA=`#!/bin/sh
-PID="$1"; DMG="$2"; APP="$3"; ID="$4"; ABRE="$5"; SAI="$6"
+PID="$1"; DMG="$2"; APP="$3"; ID="$4"; ABRE="$5"; SAI="$6"; SHA="$7"
 n=0; while kill -0 "$PID" 2>/dev/null && [ $n -lt 300 ]; do sleep 0.2; n=$((n+1)); done
 M=$(mktemp -d /tmp/estudio-atualiza.XXXXXX) || exit 1
 ok=0
-if hdiutil attach -nobrowse -readonly -noverify -mountpoint "$M" "$DMG" >/dev/null 2>&1; then
+if [ "$(/usr/bin/shasum -a 512 "$DMG" 2>/dev/null | cut -d' ' -f1)" = "$SHA" ] && hdiutil attach -nobrowse -readonly -noverify -mountpoint "$M" "$DMG" >/dev/null 2>&1; then
   NOVO=$(ls -d "$M"/*.app 2>/dev/null | head -1)
   if [ -n "$NOVO" ] && [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$NOVO/Contents/Info.plist" 2>/dev/null)" = "$ID" ]; then
     T="$APP.novo"; V="$APP.velho"; rm -rf "$T" "$V"
@@ -81,11 +81,13 @@ function podeTrocarMac(){const a=appMac();if(!app.isPackaged||!a.endsWith('.app'
 const arqResultado=()=>path.join(pasta(),'resultado.txt');
 
 // Troca a versão. abre=true: abre o estúdio de novo depois. Devolve false quando a troca precisa da mão da pessoa.
-function aplica(abre){const f=E.arquivo;if(!f||!fs.existsSync(f))return false;
+// O instalador pode ficar horas esperando na pasta: ele é conferido de novo na hora de usar (e, no Mac, outra vez pelo roteiro, já com o aplicativo fechado).
+function confereAgora(f){try{const h=crypto.createHash('sha512'),b=Buffer.alloc(1<<22),d=fs.openSync(f,'r');try{for(let n;(n=fs.readSync(d,b,0,b.length,null))>0;)h.update(b.subarray(0,n))}finally{fs.closeSync(d)}return !!E.sha&&h.digest('base64')===E.sha}catch{return false}}
+function aplica(abre){const f=E.arquivo;if(!f||!fs.existsSync(f))return false;if(!confereAgora(f)){fs.rmSync(f,{force:true});Object.assign(E,{fase:'erro',arquivo:'',erro:'o instalador guardado mudou depois de baixado e foi apagado'});diz('erro '+E.erro);aoMudar();return false}
  if(WIN){if(!app.isPackaged)return false;spawn(f,['--updated','/S',...(abre?['--force-run']:[])],{detached:true,stdio:'ignore',windowsHide:true}).unref();return true}
  if(!MAC||!podeTrocarMac())return false;
  const sh=path.join(pasta(),'troca.sh');fs.writeFileSync(sh,TROCA,{mode:0o700});fs.rmSync(arqResultado(),{force:true});
- spawn('/bin/sh',[sh,String(process.pid),f,appMac(),'br.com.dataceler.estudio-marketing',abre?'1':'0',arqResultado()],{detached:true,stdio:'ignore',cwd:'/'}).unref();return true}
+ spawn('/bin/sh',[sh,String(process.pid),f,appMac(),'br.com.dataceler.estudio-marketing',abre?'1':'0',arqResultado(),Buffer.from(E.sha,'base64').toString('hex')],{detached:true,stdio:'ignore',cwd:'/'}).unref();return true}
 
 async function oferece(manual){if(E.fase!=='pronta'||(!manual&&E.perguntou===E.versao))return;E.perguntou=E.versao;const j=janelaDe();
  const resp=TESTE?({agora:0,fechar:1}[process.env.MKT_ATUALIZA_RESP]??2):(await dialog.showMessageBox(...(j?[j]:[]),{type:'info',title:NOME,buttons:['Atualizar agora','Atualizar quando eu fechar','Depois'],defaultId:0,cancelId:2,
@@ -93,6 +95,7 @@ async function oferece(manual){if(E.fase!=='pronta'||(!manual&&E.perguntou===E.v
  diz('resposta '+resp);
  if(resp===1){E.aoFechar=true;return aoMudar()}if(resp!==0)return;
  if(aplica(!(TESTE&&process.env.MKT_ATUALIZA_SEM_ABRIR))){diz('aplicando');return app.quit()}   // no roteiro de teste, quem abre de novo é o roteiro
+ if(!E.arquivo){E.perguntou='';return}                             // o instalador guardado não conferiu: a próxima busca baixa de novo
  if(MAC){if(!TESTE){shell.openPath(E.arquivo);dialog.showMessageBox(...(j?[j]:[]),{type:'info',title:NOME,message:'Arraste o Estúdio de Marketing para a pasta Aplicativos',detail:'O instalador da versão nova foi aberto. Arraste o estúdio para Aplicativos, aceite substituir o anterior e abra de novo. Os seus dados continuam no lugar.'})}diz('manual')}}
 
 // Um ciclo: confere, baixa e oferece. manual=true é quando a pessoa pediu pelo menu, e aí toda resposta vira uma janela.
@@ -102,7 +105,7 @@ export function buscar(manual=false){if(rodando)return rodando;const c=config();
  if(E.fase==='pronta'){return oferece(manual)}
  return rodando=(async()=>{try{E.fase='conferindo';E.erro='';aoMudar();const v=await confere();E.quando=Date.now();
    if(!v){E.fase='atual';diz('atual '+versaoAtual());aoMudar();return fala(`Você já está na versão mais recente (${versaoAtual()}).`)}
-   Object.assign(E,{fase:'baixando',versao:v.versao,pct:0,notas:v.notas});diz('baixando '+v.versao);aoMudar();E.arquivo=await baixa(v);E.fase='pronta';diz('pronta '+v.versao);aoMudar();await oferece(manual)}
+   Object.assign(E,{fase:'baixando',versao:v.versao,pct:0,notas:v.notas});diz('baixando '+v.versao);aoMudar();E.arquivo=await baixa(v);E.sha=v.sha512;E.fase='pronta';diz('pronta '+v.versao);aoMudar();await oferece(manual)}
   catch(x){E.fase='erro';E.erro=String(x?.name==='TimeoutError'||x?.cause?'sem resposta do endereço de atualizações':x?.message||x).slice(0,200);diz('erro '+E.erro);aoMudar();fala('Não deu para buscar a atualização.',E.erro+'. Confira a internet e tente de novo.')}
   finally{rodando=null}})()}
 

@@ -2,7 +2,7 @@
 /* Estúdio de marketing da imobiliária. Dados, textos e artes. */
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const IC={hoje:'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18',imoveis:'M4 11l8-7 8 7v9h-5v-6H9v6H4z',criar:'M12 5v14M5 12h14',revisar:'M4 12l5 5L20 6',material:'M4 5h16v14H4zM4 15l5-5 5 5 2-2 4 4',ajustes:'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',relatorio:'M6 3h9l4 4v14H6zM9 12h6M9 16h6M9 8h2',zap:'M4 20l1.5-4A8 8 0 1 1 9 19z',volta:'M15 6l-6 6 6 6',vai:'M9 6l6 6-6 6',alerta:'M12 4l9 16H3zM12 10v4M12 17v.5',x:'M6 6l12 12M18 6L6 18',foto:'M4 7h4l2-2h4l2 2h4v12H4zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6',agente:'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z',tocar:'M8 5l11 7-11 7z',tema:'M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10',busca:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4 4',sinc:'M4 12a8 8 0 0 1 14-5l2-2v6h-6l2-2a5 5 0 0 0-9 3M20 12a8 8 0 0 1-14 5l-2 2v-6h6l-2 2a5 5 0 0 0 9-3',enviar:'M4 12l16-8-6 16-3-6z',lixo:'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13'};
+const IC={hoje:'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18',imoveis:'M4 11l8-7 8 7v9h-5v-6H9v6H4z',criar:'M12 5v14M5 12h14',revisar:'M4 12l5 5L20 6',material:'M4 5h16v14H4zM4 15l5-5 5 5 2-2 4 4',ajustes:'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',relatorio:'M6 3h9l4 4v14H6zM9 12h6M9 16h6M9 8h2',zap:'M4 20l1.5-4A8 8 0 1 1 9 19z',volta:'M15 6l-6 6 6 6',vai:'M9 6l6 6-6 6',alerta:'M12 4l9 16H3zM12 10v4M12 17v.5',x:'M6 6l12 12M18 6L6 18',foto:'M4 7h4l2-2h4l2 2h4v12H4zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6',agente:'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z',tocar:'M8 5l11 7-11 7z',tema:'M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10',sol:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',tela:'M3 5h18v11H3zM8 20h8M12 16v4',busca:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16 16l4 4',sinc:'M4 12a8 8 0 0 1 14-5l2-2v6h-6l2-2a5 5 0 0 0-9 3M20 12a8 8 0 0 1-14 5l-2 2v-6h6l-2 2a5 5 0 0 0 9-3',enviar:'M4 12l16-8-6 16-3-6z',lixo:'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13'};
 const ic=(n,t=20)=>`<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="${n==='tocar'?'currentColor':'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${IC[n]}"/></svg>`;
 const est=(t,x)=>`<span class="est ${t}">${ic(t==='ok'?'revisar':t==='ne'?'hoje':'alerta',16)}<span>${esc(x)}</span></span>`;
 const FOTOS=window.FOTOS_B||null;
@@ -45,7 +45,7 @@ const S={
  criar:{im:6,fmts:Object.keys(FMT),modelo:'cheia',dest:'',mom:'novo',data:'sábado, das 10h às 13h',quem:null,pv:'post',modo:'',vid:{dur:15,mus:'calma',nar:'sem',est:'passeio',mov:'suave',ord:null,capa:null,ia:null}},
  rev:null,slide:0,fIm:'todos',ordem:'urgencia',busca:'',fMat:'aprovada',mIm:0,aba:'marca',resp:{},
  hist:{3:[[34,'Post publicado no Instagram'],[34,'Anúncio publicado nos portais']]},
- conversa:[],aberta:false,gerando:null,ini:1,iniIm:null,lead:null,desf:null,base:null};
+ conversa:[],aberta:false,gerando:null,ini:1,desf:null,base:null};
 S.imoveis.forEach(i=>Object.assign(i,{ex:true,sit:'ativo',ant:0,dono:i.dono||{nome:'',fone:''},rel:i.rel||{cada:0,ult:0},visitas:i.visitas||[]}));
 
 /* contas simples */
@@ -56,7 +56,7 @@ const fatos=i=>[i.q&&pl(i.q,'quarto','quartos'),i.v&&pl(i.v,'vaga','vagas'),i.m&
 const nomeIm=i=>`${i.tipo} ${i.neg==='venda'?'à venda':'para alugar'}`;
 const curto=i=>`${i.tipo}, ${i.bairro}`;
 const vendido=i=>i.neg==='venda'?'Vendido':'Alugado';
-const im=id=>S.imoveis.find(i=>i.id===id)||(S.iniIm&&S.iniIm.id===id?S.iniIm:null), pc=id=>S.pecas.find(p=>p.id===id);
+const im=id=>S.imoveis.find(i=>i.id===id)||null, pc=id=>S.pecas.find(p=>p.id===id);
 const fotoRuim=f=>f.marca?'parece ter marca de outro site':f.escura?'está escura':f.peq?'é pequena demais':'';
 const falta=i=>[!i.fotos.length&&'foto',!i.preco&&'preço',!i.m&&'área',!i.dest&&'o ponto forte',!i.aut&&'contrato de intermediação'].filter(Boolean);
 /* papéis: quem aprova vê tudo; corretor vê os imóveis dele */
@@ -120,7 +120,7 @@ const roteiro=p=>`${p.titulo}. ${p.f.tipo} com ${fatos(p.f).join(', ')} em ${p.f
 const gera=p=>legenda(p.f,p.fmt==='texto'?p.frase:p.titulo,{mom:p.mom,quem:p.quem,data:p.data,fmt:p.fmt,op:p.op,ia:p.iaTxt});
 const refaz=p=>{p.texto=gera(p)};
 function nova(id,fmt,o={}){const i=im(id),q=o.quem??i.quem,mom=o.mom||'novo',t=o.dest||i.dest;
- const p={id:S.prox++,im:id,fmt,modelo:o.modelo||'cheia',titulo:fmt==='texto'?tituloPortal(i):t,foto:0,st:o.st||'revisar',ver:1,pub:false,foi:false,mom,quem:q,data:mom==='visita'?o.data||'':'',ia:'',op:0,frase:t,env:false,por:S.eu,cliques:0,vid:{...S.criar.vid,ord:null,capa:null,ia:null,...(o.vid||{})},ant:[],f:{...i,fotos:[...i.fotos]}};
+ const p={id:S.prox++,im:id,fmt,modelo:o.modelo||'cheia',titulo:fmt==='texto'?tituloPortal(i):t,foto:0,st:o.st||'revisar',ver:1,pub:false,foi:false,mom,quem:q,data:mom==='visita'?o.data||'':'',ia:'',op:0,frase:t,env:false,por:S.eu,cliques:0,vid:{...S.criar.vid,ord:null,capa:null,ia:null,...(o.vid||{})},ant:[],f:{...i,fotos:i.fotos.map(f=>({...f}))}};
  p.texto=legenda(p.f,t,{mom,quem:q,data:p.data,fmt,op:0});S.pecas.push(p);return p}
 nova(1,'video');nova(1,'carrossel',{modelo:'moldura'});nova(2,'post',{modelo:'cartao'});nova(2,'story',{modelo:'mosaico'});
 [['post','manchete',9],['texto','cheia',3]].forEach(([a,b,c])=>{const p=nova(3,a,{modelo:b,st:'aprovada'});p.pub=p.foi=true;p.cliques=c});

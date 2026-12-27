@@ -3,6 +3,7 @@
 # várias contas por IA, anéis com o limite usado, rodízio quando a conta chega no limite, IA padrão e modelo.
 # Usa programas de mentira numa pasta temporária: não baixa nada e não mexe na sua conta.
 # Precisa de Python com Playwright e do Chrome instalado.
+from entrada import ENTRADA, ABRE, espera
 import pathlib as _pl, tempfile as _tf, os, shutil, subprocess, time, json, urllib.request
 from playwright.sync_api import sync_playwright
 _RAIZ=str(_pl.Path(__file__).resolve().parent.parent)+"/"
@@ -41,7 +42,7 @@ esac
 for n,t in [("falso-claude",FALSO_CLAUDE),("falso-codex",FALSO_CODEX)]:
     open(CASA+n,"w").write(t); os.chmod(CASA+n,0o755)
 COPIA=DADOS+"programas/codex/bin"
-amb={"HOME":CASA,"PATH":os.path.dirname(shutil.which("node"))+":/usr/bin:/bin","PORTA":PORTA,"MKT_DADOS":DADOS,
+amb={"HOME":CASA,"PATH":os.path.dirname(shutil.which("node"))+":/usr/bin:/bin","PORTA":PORTA,"MKT_ENTRADA":ENTRADA,"MKT_DADOS":DADOS,
      "MKT_BAIXA_CLAUDE":f'sleep 1.2; mkdir -p "$HOME/.local/bin" && cp "{CASA}falso-claude" "$HOME/.local/bin/claude"',
      "MKT_BAIXA_CHATGPT":f'sleep 0.6; if [ -f "$HOME/.deixa" ]; then mkdir -p "{COPIA}" && cp "{CASA}falso-codex" "{COPIA}/codex"; else exit 1; fi'}
 falhas=[]
@@ -57,13 +58,13 @@ liga=lambda: subprocess.Popen(["node",_RAIZ+"servidor.mjs"],cwd=_RAIZ,env=amb,st
 aprova=lambda ia,email: open(CASA+".aprova-"+ia,"w").write(email)
 sv=liga()
 try:
-    time.sleep(1.2); e=est(); ok("0 computador limpo: nenhum programa e nenhuma conta",not e["claude"]["instalado"] and not e["chatgpt"]["instalado"] and e["claude"]["contas"]==[],e)
+    espera(PORTA); e=est(); ok("0 computador limpo: nenhum programa e nenhuma conta",not e["claude"]["instalado"] and not e["chatgpt"]["instalado"] and e["claude"]["contas"]==[],e)
     recusa("0 baixar pedido por outro site é recusado","/baixar",{"ia":"claude"},403,"http://evil.example"); recusa("0 baixar de IA desconhecida é recusado","/baixar",{"ia":"outra"},400)
     recusa("0 conta nova pedida por outro site é recusada","/conta/nova",{"ia":"claude"},403,"http://evil.example"); recusa("0 limite de conta desconhecida é recusado","/limite",{"ia":"claude","conta":"../x"},400)
     recusa("0 o estúdio não sai da conta do computador","/conta/sai",{"ia":"claude","conta":"computador"},400); ok("0 nada começou com os pedidos recusados",not est()["claude"]["baixando"] and not os.path.exists(DADOS+"contas"))
     with sync_playwright() as p:
         b=p.chromium.launch(channel="chrome",timeout=15000); er=[]
-        g=b.new_page(viewport={"width":1440,"height":900}); g.on("pageerror",lambda x:er.append(str(x))); g.goto(U+"/?exemplo"); J=g.evaluate; w=lambda t=300:g.wait_for_timeout(t)
+        g=b.new_page(viewport={"width":1440,"height":900}); g.on("pageerror",lambda x:er.append(str(x))); g.goto(U+ABRE); J=g.evaluate; w=lambda t=300:g.wait_for_timeout(t)
         W=lambda x,timeout=20000: g.wait_for_function("() => ("+x+")",timeout=timeout); tela=lambda: J("document.querySelector('#tela').innerText"); aviso=lambda: J("document.querySelector('#aviso').innerText")
         W("gPronto",timeout=8000); J("S.aba='ia';location.hash='ajustes'"); w()
         t=tela(); ok("1 lista mostra as duas IAs como disponíveis",'Disponíveis' in t and t.count('Programa oficial não baixado')==2 and 'Conectadas' not in t,t[:400])
@@ -92,7 +93,7 @@ try:
         g.click("[data-a=iaNova][data-k=claude]"); w(); g.click("#janela button.p"); W("S.ia.ponte.claude.entrando"); aprova("claude","corretor@imobiliaria.example"); W("S.ia.ponte.claude.contas.filter(c=>c.logada).length===2&&!S.ia.ponte.claude.entrando"); W("!S.ia.medindo&&S.ia.ponte.claude.contas.every(c=>c.limite)"); w(400); t=tela()
         ok("10 segunda conta adicionada, a primeira continua em uso",'corretor@imobiliaria.example · plano Max' in t and J("contaEmUso('claude').conta")=="marketing@imobiliaria.example" and t.count('Em uso')==1 and J("document.querySelectorAll('[data-a=iaSai]').length")==1,t[:700])
         ok("10 cada conta com o seu anel e o rodízio aparece desligado",J("document.querySelectorAll('.plista .anel').length")==2 and J("document.querySelector('[data-iarev=claude]').checked")==False); g.screenshot(path=_SAIDA+"cx6-10-duas-contas.png",full_page=True)
-        sv.terminate(); sv.wait(); sv=liga(); time.sleep(1.2); e=est(); ok("11 depois de reabrir o programa as contas e os limites continuam",[c["conta"] for c in e["claude"]["contas"]]==["marketing@imobiliaria.example","corretor@imobiliaria.example"] and all(c["limite"] for c in e["claude"]["contas"]),e["claude"]["contas"])
+        sv.terminate(); sv.wait(); sv=liga(); espera(PORTA); e=est(); ok("11 depois de reabrir o programa as contas e os limites continuam",[c["conta"] for c in e["claude"]["contas"]]==["marketing@imobiliaria.example","corretor@imobiliaria.example"] and all(c["limite"] for c in e["claude"]["contas"]),e["claude"]["contas"])
         # rodízio
         os.makedirs(CASA+".padrao-claude",exist_ok=True); open(CASA+".padrao-claude/limite","w").write("1 0.5 rejected")
         g.click("[data-a=iaTesta][data-k=claude]"); W("S.ia.teste.claude&&!S.ia.teste.claude.rodando"); w(300)
@@ -103,7 +104,7 @@ try:
         J("ponteEstado().then(render)"); w(700); t=tela(); ok("13 a conta em uso agora é a segunda",J("contaEmUso('claude').conta")=="corretor@imobiliaria.example" and t.count('Em uso')==1,t[:600]); g.screenshot(path=_SAIDA+"cx6-13-rodizio.png",full_page=True)
         open(DADOS+"contas/claude/c2/limite","w").write("1 1 rejected"); g.click("[data-a=iaTesta][data-k=claude]"); W("S.ia.teste.claude&&!S.ia.teste.claude.rodando"); w(300)
         ok("14 todas no limite: diz isso e quando volta",not J("S.ia.teste.claude.ok") and 'Todas as contas chegaram no limite do plano' in J("S.ia.teste.claude.txt") and 'Volta às' in J("S.ia.teste.claude.txt"),J("S.ia.teste.claude"))
-        os.remove(CASA+".padrao-claude/limite"); os.remove(DADOS+"contas/claude/c2/limite"); sv.terminate(); sv.wait(); sv=liga(); time.sleep(1.2); J("ponteEstado().then(render)"); w(900)
+        os.remove(CASA+".padrao-claude/limite"); os.remove(DADOS+"contas/claude/c2/limite"); sv.terminate(); sv.wait(); sv=liga(); espera(PORTA); J("ponteEstado().then(render)"); w(900)
         g.click("[data-a=iaAssina][data-c=computador]"); w(600); ok("15 Usar troca a conta em uso",J("S.ia.qual.claude")=="computador" and J("localStorage.getItem('mkt.conta.claude')")=="computador")
         g.click("[data-a=iaSai][data-c=c2]"); w(900); e=est(); ok("16 Sair tira a conta: sai pelo programa oficial e apaga a pasta",len(e["claude"]["contas"])==1 and not os.path.exists(DADOS+"contas/claude/c2") and open(CASA+"saiu-claude.txt").read().strip().endswith("contas/claude/c2") and J("!document.querySelector('[data-iarev]')"),e["claude"]["contas"])
         J("location.reload()"); W("typeof gPronto!=='undefined'&&gPronto",timeout=8000); ok("16 depois de recarregar continua conectado, com o modelo",J("S.con.claude&&S.ia.plMod==='opus'&&S.ia.ver===''&&S.ia.qual.claude==='computador'"))

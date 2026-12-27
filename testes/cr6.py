@@ -5,6 +5,7 @@
 # A conta que já está aberta no seu computador não é tocada. Gasta alguns pedidos curtos do seu plano.
 # Fala direto com o programa local, sem abrir um Chrome de teste: com um Chrome de teste aberto,
 # a página de entrada pode abrir nele, escondida, em vez de abrir no seu navegador.
+from entrada import ENTRADA, ABRE, espera
 import sys, re, pathlib as _pl, tempfile as _tf, os, shutil, subprocess, time, json, urllib.request, urllib.error
 _RAIZ = str(_pl.Path(__file__).resolve().parent.parent) + "/"
 K = sys.argv[1] if len(sys.argv) > 1 else "claude"
@@ -27,9 +28,9 @@ def pede(cam, corpo, limite=200):
         return e.code, json.load(e)
 FRASE = {"sistema": "Responda em português do Brasil.", "texto": "Escreva uma frase curta de boas-vindas para uma imobiliária.",
          "esquema": {"type": "object", "additionalProperties": False, "required": ["frase"], "properties": {"frase": {"type": "string"}}}}
-sv = subprocess.Popen(["node", _RAIZ + "servidor.mjs"], cwd=_RAIZ, env=dict(os.environ, MKT_DADOS=DADOS, PORTA=PORTA, MKT_ACEITA_REPETIDA="1", **({"MKT_PERTO": PERTO} if PERTO else {})), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+sv = subprocess.Popen(["node", _RAIZ + "servidor.mjs"], cwd=_RAIZ, env=dict(os.environ, MKT_ENTRADA=ENTRADA, MKT_DADOS=DADOS, PORTA=PORTA, MKT_ACEITA_REPETIDA="1", **({"MKT_PERTO": PERTO} if PERTO else {})), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 try:
-    time.sleep(1.5)
+    espera(PORTA)
     antes = est()[K]["contas"]
     ok("a conta do computador está aberta antes do teste", len(antes) == 1 and antes[0]["id"] == "computador" and antes[0]["logada"], antes)
     st, j = pede("/conta/nova", {"ia": K}); pasta = DADOS + f"contas/{K}/{j.get('id')}"

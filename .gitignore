@@ -3,3 +3,11 @@ __pycache__/
 *.pyc
 node_modules/
 dist/
+# nunca versionar segredo
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.cofre

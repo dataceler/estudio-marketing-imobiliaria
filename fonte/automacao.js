@@ -2,7 +2,7 @@
    Carrega depois de instagram.js e antes de acoes.js; quem monta faz Object.assign(A,AAU).
    Não existe servidor nosso para a Meta avisar de cada comentário, então esta tela confere os comentários de minuto em minuto,
    enquanto o estúdio está aberto, e decide aqui mesmo. O programa local só lê e envia (rotas /instagram/posts, comentarios e responde).
-   As regras (como a palavra casa, uma vez por pessoa, prazo de 6 dias, direct antes da resposta pública) são as da Central da Dataceler. */
+   As regras (como a palavra casa, uma vez por pessoa, prazo de 6 dias, direct antes da resposta pública) seguem o que a Meta aceita e o que evita mensagem repetida. */
 IC.balao='M4 5h16v11H10l-5 4v-4H4z';IC.grafico='M4 20h16M7 20v-7M12 20V5M17 20v-10';
 S.auto={lista:[],exec:[],feitos:{},cont:{},recebeu:{},nunca:'',teste:'',prox:1,ult:0,erro:'',espera:0,recusas:0,posts:[]};
 const AU={ed:null,aba:'construtor',rodando:false,sim:null,pv:0,palavra:''};          // estado de tela, não é guardado
@@ -60,18 +60,20 @@ function auCondicoes(c,a,x){const L=[],p=(r,ok,motivo)=>L.push({r,ok,motivo:moti
  p('Está dentro do prazo de 6 dias',x.agora-c.quando<=AU_PRAZO,'prazo');return L}
 function auDecide(c,a,x){if(!['ligada','teste','pausada'].includes(a.st))return null;const b=auCondicoes(c,a,x).find(k=>!k.ok);
  if(b)return b.motivo?{st:'nao_enviada',motivo:b.motivo}:null;return {st:a.st==='pausada'?'aguardando':'fila',motivo:''}}
-const auContexto=(c,a)=>{const ig=igCon()||{};return {eu:ig.usuario,conta:ig.conta,teste:S.auto.teste,nunca:auNunca(),recebeu:!!S.auto.recebeu[a.id+'|'+auArroba(c.autor)],agora:Date.now()}};
+const auQuem=c=>auArroba(c.autor)||'id:'+(c.autorId||c.cid||c.id);   // comentário que vem sem nome de usuário não conta como se fosse sempre a mesma pessoa
+const auContexto=(c,a)=>{const ig=igCon()||{};return {eu:ig.usuario,conta:ig.conta,teste:S.auto.teste,nunca:auNunca(),recebeu:!!S.auto.recebeu[a.id+'|'+auQuem(c)],agora:Date.now()}};
 
 /* --- a rotina: confere os comentários, decide e envia. Uma de cada vez. --- */
 const auNaHora=a=>S.auto.exec.filter(x=>x.a===a.id&&x.st==='enviada'&&Date.now()-x.feito<36e5).length;
 function auPoda(){const E=S.auto.exec;if(E.length>AU_EXEC){const vivos=E.filter(x=>['fila','aguardando','executando','incerto'].includes(x.st)),resto=E.filter(x=>!vivos.includes(x)).slice(-(AU_EXEC-vivos.length));S.auto.exec=[...vivos,...resto].sort((x,y)=>x.criada-y.criada)}
+ const velho=Date.now()-180*864e5;S.auto.exec=S.auto.exec.filter(x=>x.criada>velho);for(const k in S.auto.recebeu)if(S.auto.recebeu[k]<velho)delete S.auto.recebeu[k];   // dado de quem comentou fica no máximo seis meses
  const corte=Date.now()-12*864e5;for(const k in S.auto.feitos)if(S.auto.feitos[k]<corte)delete S.auto.feitos[k]}
 async function auEnvia(x,a,c){x.st='executando';x.feito=Date.now();await salva();     // guardado antes de enviar: se o estúdio fechar no meio, a resposta vira "confira no Instagram"
  const n=a.pub.filter(v=>v.trim()).length,v=n?a.prox%n:-1,pub=n?a.pub.filter(t=>t.trim())[v].trim():'';let r;
  try{r=await igPede('responde',{tipo:c.tipo,conta:c.conta,comentario:x.cid,dm:auTextoDM(a,x.midia),publico:pub})}
  catch(e){if(e.tipo==='pedido'){x.st='falhou';x.erro=e.message}else{x.st='incerto';x.erro='Não deu para saber se a mensagem saiu.'}return ''}
  const d=r.dm||{};
- if(d.ok){x.st='enviada';x.var=v;x.pub=!pub?'':r.publico?.ok?'ok':(r.publico?.erro||'A resposta pública não saiu.');a.prox=(a.prox||0)+1;if(!x.teste)S.auto.recebeu[a.id+'|'+auArroba(x.autor)]=Date.now();S.auto.recusas=0;S.auto.semPerm=0;return 'ok'}
+ if(d.ok){x.st='enviada';x.var=v;x.pub=!pub?'':r.publico?.ok?'ok':(r.publico?.erro||'A resposta pública não saiu.');a.prox=(a.prox||0)+1;if(!x.teste)S.auto.recebeu[a.id+'|'+auQuem(x)]=Date.now();S.auto.recusas=0;S.auto.semPerm=0;return 'ok'}
  if(d.classe==='limite'){x.st='fila';S.auto.recusas=(S.auto.recusas||0)+1;S.auto.espera=Date.now()+[55,55,55,115,175,295][Math.min(5,S.auto.recusas-1)]*1000;return 'limite'}
  x.erro=(d.erro||'Não deu para enviar.')+(d.classe==='permissao'?' Se a chave tem as permissões, a Meta pode estar exigindo a análise do aplicativo (acesso avançado) para mandar mensagem a quem não tem papel nele.':'');x.st=d.classe==='incerto'?'incerto':d.classe==='prazo'?'nao_enviada':'falhou';if(d.classe==='prazo')x.motivo='prazo';
  if(d.classe==='chave'){LS.poe('ig.vencida','1');return 'chave'}
@@ -86,12 +88,12 @@ async function auPasso(manual){if(AU.rodando||!gPronto||S.tranca||S.eu>=0||!temP
    if(alvo.length){const {comentarios,lidos}=await igPede('comentarios',{tipo:c.tipo,conta:c.conta,midias:alvo,desde:Date.now()-7*864e5});
     for(const k of comentarios.sort((x,y)=>x.quando-y.quando)){if(S.auto.feitos[k.id])continue;
      for(const a of ativas){const d=auDecide(k,a,auContexto(k,a));if(!d)continue;S.auto.feitos[k.id]=k.quando;     // uma resposta por comentário, em qualquer automação
-      S.auto.exec.push({id:S.auto.prox++,a:a.id,cid:k.id,midia:k.midia,autor:k.autor,texto:k.texto.slice(0,300),quando:k.quando,criada:Date.now(),feito:0,st:d.st,motivo:d.motivo,teste:a.st==='teste',erro:'',pub:''});break}}
+      S.auto.exec.push({id:S.auto.prox++,a:a.id,cid:k.id,midia:k.midia,autor:k.autor,autorId:k.autorId||'',texto:k.texto.slice(0,300),quando:k.quando,criada:Date.now(),feito:0,st:d.st,motivo:d.motivo,teste:a.st==='teste',erro:'',pub:''});break}}
     for(const p of posts)if(lidos.includes(p.id))S.auto.cont[p.id]=p.comentarios}}
   // a fila: do comentário mais antigo para o mais novo, até cinco por vez, dentro do máximo por hora de cada automação
   if(Date.now()>=S.auto.espera){let n=0;for(const x of S.auto.exec.filter(x=>x.st==='fila').sort((p,q)=>p.quando-q.quando)){if(n>=AU_LOTE)break;const a=auDe(x.a);
     if(!a||!['ligada','teste'].includes(a.st))continue;if(Date.now()-x.quando>AU_PRAZO){x.st='nao_enviada';x.motivo='prazo';continue}if(auNaHora(a)>=a.freio)continue;
-    if(a.umaVez&&!x.teste&&S.auto.recebeu[a.id+'|'+auArroba(x.autor)]){x.st='nao_enviada';x.motivo='ja_recebeu';continue}
+    if(a.umaVez&&!x.teste&&S.auto.recebeu[a.id+'|'+auQuem(x)]){x.st='nao_enviada';x.motivo='ja_recebeu';continue}
     n++;const r=await auEnvia(x,a,c);if(r==='limite'||r==='chave')break}}}
  catch(e){S.auto.erro=e.message||'Não deu para conferir os comentários.'}
  finally{AU.rodando=false;S.auto.ult=Date.now();auPoda();agendaSalva();auPinta()}}
@@ -111,7 +113,7 @@ function auConexao(){const c=igCon();if(!temPonte())return `<section class="vidr
   <div class="linha">${c.vencida?'<button class="bt p" data-a="instaConecta">Conectar de novo</button>':''}<button class="bt" data-a="auAgora" ${AU.rodando?'disabled':''}>${AU.rodando?'Conferindo':'Conferir agora'}</button></div></section>`}
 function auLinhaExec(x,comNome){const a=auDe(x.a),[t,r]=AU_EX[x.st]||AU_EX.falhou;
  return `<div class="pl auex"><span class="pt"><b>@${esc(x.autor||'sem nome')} <span class="nota num">${auHora(x.quando)}</span></b><span>${esc(x.texto)}</span><span class="nota">${comNome&&a?esc(a.nome)+' · ':''}${x.teste?'teste · ':''}${est(t,r+(x.st==='nao_enviada'&&x.motivo?': '+(AU_MOTIVO[x.motivo]||x.motivo):''))}${x.erro&&x.st!=='enviada'?' '+esc(x.erro):''}${x.st==='enviada'&&x.pub&&x.pub!=='ok'?' A resposta no comentário não saiu: '+esc(x.pub):''}</span></span>
-  ${x.st==='incerto'?`<span class="linha"><button class="bt" data-a="auMarca" data-id="${x.id}" data-v="enviada">Foi enviada</button><button class="bt" data-a="auMarca" data-id="${x.id}" data-v="nao">Não foi enviada</button></span>`:''}</div>`}
+  ${x.st==='incerto'?`<span class="linha"><button class="bt" data-a="auMarca" data-id="${esc(x.id)}" data-v="enviada">Foi enviada</button><button class="bt" data-a="auMarca" data-id="${esc(x.id)}" data-v="nao">Não foi enviada</button></span>`:''}</div>`}
 T.automacao=id=>{if(S.eu>=0)return T.hoje();if(id)return auEditor(id);AU.ed=null;const L=S.auto.lista,E=[...S.auto.exec].sort((x,y)=>y.criada-x.criada).slice(0,30);
  return `<header class="topo"><div><h1>Automação de comentários</h1><p class="sub">Quem comenta a palavra-chave num post recebe a resposta no comentário e a mensagem no direct, uma vez por pessoa.</p></div><div class="linha"><a class="bt p" href="#automacao/nova">${ic('criar',18)}Nova automação</a></div></header>
  <div class="autela">${auConexao()}
@@ -134,7 +136,7 @@ function auConstrutor(a){const posts=S.auto.posts,fixo=a.st==='ligada'||a.st==='
  <section class="vidro"><h2>Geral</h2><div class="campos"><label class="campo g">Nome<input data-au="nome" value="${esc(a.nome)}" placeholder="Ex.: QUERO no Reel do apartamento do Sudoeste" maxlength="120"></label>
   <label class="campo">Máximo de mensagens por hora<input data-au="freio" type="number" min="1" max="200" value="${a.freio}"></label></div><p class="nota">O freio protege a conta: a Meta limita quantas mensagens um aplicativo manda por hora e pausa quem exagera.</p></section>
  <section class="vidro"><h2>Quando</h2><p class="sub">Alguém comenta num post do Instagram.</p>
-  <label class="campo">Em qual post<select data-au="post"><option value="">Qualquer post da conta</option>${posts.map(p=>`<option value="${p.id}" ${a.post===p.id?'selected':''}>${esc(new Date(p.quando).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' · '+(p.legenda.slice(0,60)||p.tipo||'post'))}</option>`).join('')}${a.post&&!auPost(a.post)?`<option value="${esc(a.post)}" selected>Post escolhido antes</option>`:''}</select></label>
+  <label class="campo">Em qual post<select data-au="post"><option value="">Qualquer post da conta</option>${posts.map(p=>`<option value="${esc(p.id)}" ${a.post===p.id?'selected':''}>${esc(new Date(p.quando).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'})+' · '+(p.legenda.slice(0,60)||p.tipo||'post'))}</option>`).join('')}${a.post&&!auPost(a.post)?`<option value="${esc(a.post)}" selected>Post escolhido antes</option>`:''}</select></label>
   ${a.post&&auPost(a.post)?.capa?`<img class="aucapa" src="${esc(auPost(a.post).capa)}" alt="" referrerpolicy="no-referrer">`:''}<div class="linha"><button class="bt" type="button" data-a="auPosts" ${AU.rodando?'disabled':''}>${AU.rodando?'Buscando':posts.length?'Atualizar a lista de posts':'Buscar os posts da conta'}</button></div>
   <label class="campo" style="margin-top:14px">Palavras-chave<input data-aupal placeholder="Digite e aperte Enter" maxlength="60" value="${esc(AU.palavra)}" autocomplete="off"></label>
   <div class="aufichas">${a.palavras.map((p,k)=>`<button class="bt" type="button" data-a="auTiraPal" data-k="${k}" aria-label="Tirar ${esc(p)}">${esc(p)} ×</button>`).join('')||'<span class="nota">Nenhuma palavra ainda.</span>'}</div>
@@ -175,7 +177,7 @@ function auGrava(){const a=AU.ed;a.nome=a.nome.trim();a.freio=Math.max(1,Math.mi
  if(!g){a.id=S.auto.prox++;S.auto.lista.push(JSON.parse(JSON.stringify(a)));g=auDe(a.id);return g}
  const mudou=auCampos(g)!==auCampos(a),ativa=g.st==='ligada'||g.st==='teste';Object.assign(g,JSON.parse(JSON.stringify(a)),{st:g.st,desde:g.desde,prox:g.prox});
  if(mudou&&ativa){g.st='pausada';avisa('Você mudou o que a automação envia. Ela foi pausada: confira e ligue de novo.')}AU.ed.st=g.st;return g}
-function auLigaDe(g,st,retro){const novo=g.st==='rascunho';g.st=st;if(novo||retro)g.desde=retro?Date.now()-AU_PRAZO:Date.now();S.auto.cont={};S.auto.erro='';
+function auLigaDe(g,st,retro){const novo=g.st==='rascunho'||(g.st==='teste'&&st==='ligada');g.st=st;if(novo||retro)g.desde=retro?Date.now()-AU_PRAZO:Date.now();S.auto.cont={};S.auto.erro='';
  for(const x of S.auto.exec)if(x.a===g.id&&x.st==='aguardando')x.st='fila';if(AU.ed&&AU.ed.id===g.id)AU.ed.st=st;agendaSalva();render();setTimeout(()=>auPasso(true),300)}
 const AAU={
  auAba:d=>{AU.aba=d.v;render()},auVar:()=>{AU.pv++;$('#aupv').innerHTML=auPrevia()},
@@ -192,8 +194,8 @@ const AAU={
  auPausa:d=>{const g=auDe(d.id);if(!g)return;g.st='pausada';if(AU.ed&&AU.ed.id===g.id)AU.ed.st='pausada';agendaSalva();avisa('Pausada. Os comentários que chegarem esperam até você religar, dentro do prazo de 6 dias.');render()},
  auDesliga:d=>{const g=auDe(d.id);if(!g)return;g.st='rascunho';g.desde=0;for(const x of S.auto.exec)if(x.a===g.id&&['fila','aguardando'].includes(x.st)){x.st='nao_enviada';x.motivo='desligada'}if(AU.ed&&AU.ed.id===g.id)AU.ed.st='rascunho';agendaSalva();avisa('Desligada. O que estava esperando foi descartado.');render()},
  auApaga:d=>{const g=auDe(d.id);if(!g)return;abre(`<div class="cor"><h2>Apagar "${esc(g.nome)}"?</h2><p>A automação para de responder e sai da lista. As respostas que ela já mandou continuam no Instagram.</p><div class="linha"><button class="bt p" data-a="auApagaSim" data-id="${g.id}">Apagar</button><button class="bt" data-a="fecha">Cancelar</button></div></div>`)},
- auApagaSim:d=>{S.auto.lista=S.auto.lista.filter(a=>a.id!==+d.id);S.auto.exec=S.auto.exec.filter(x=>x.a!==+d.id);AU.ed=null;J.close();agendaSalva();location.hash='automacao';render()},
- auMarca:d=>{const x=S.auto.exec.find(e=>e.id===+d.id);if(!x)return;if(d.v==='enviada'){x.st='enviada';x.erro='';if(!x.teste)S.auto.recebeu[x.a+'|'+auArroba(x.autor)]=Date.now()}else{x.st='nao_enviada';x.motivo='';x.erro='Marcada por você como não enviada.'}agendaSalva();render()}};
+ auApagaSim:d=>{S.auto.lista=S.auto.lista.filter(a=>a.id!==+d.id);S.auto.exec=S.auto.exec.filter(x=>x.a!==+d.id);for(const k of Object.keys(S.auto.recebeu))if(k.startsWith(+d.id+'|'))delete S.auto.recebeu[k];AU.ed=null;J.close();agendaSalva();location.hash='automacao';render()},
+ auMarca:d=>{const x=S.auto.exec.find(e=>e.id===+d.id);if(!x)return;if(d.v==='enviada'){x.st='enviada';x.erro='';if(!x.teste)S.auto.recebeu[x.a+'|'+auQuem(x)]=Date.now()}else{x.st='nao_enviada';x.motivo='';x.erro='Marcada por você como não enviada.'}agendaSalva();render()}};
 document.addEventListener('submit',e=>{const f=e.target;if(f.dataset.f!=='auLiga')return;const g=auDe(f.dataset.id);J.close();if(g){auLigaDe(g,'ligada',!!f.elements.retro?.checked);avisa('Ligada. O estúdio confere os comentários de minuto em minuto enquanto estiver aberto.')}});
 document.addEventListener('input',e=>{const t=e.target,d=t.dataset,a=AU.ed;
  if(d.auto){S.auto[d.auto]=t.value;agendaSalva();return}if(!a||!auNa())return;

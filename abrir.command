@@ -1,5 +1,4 @@
 #!/bin/bash
-# Abre o Sistema de Marketing Imobiliário com a assinatura ligada. Feche esta janela para parar.
+# Abre o Estúdio de Marketing no navegador, com o link de entrada desta conta do computador. Feche esta janela para parar.
 cd "$(dirname "$0")"
-(sleep 1; open http://127.0.0.1:5191) &
-exec node servidor.mjs
+MKT_ABRE=1 exec node servidor.mjs

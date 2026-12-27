@@ -20,7 +20,7 @@ with sync_playwright() as p:
     f=T("[data-marca=creci]"); f.press("End"); f.press("Backspace"); f.press("Backspace"); f.press_sequentially(" J"); ok("CRECI editado segue presente",E("S.pecas.filter(p=>!velha(p)).every(passa)"),E("S.pecas.filter(p=>!passa(p)).map(p=>conferir(p).filter(c=>!c[0]).map(c=>c[2]))"))
     E("S.aba='equipe';render()"); f=T("[data-eq='0'][data-k=nome]"); f.fill(""); f.press_sequentially("Paula Lima Souza"); ok("nome do corretor",E("S.pecas.filter(p=>p.quem===0).every(p=>p.texto.includes('Paula Lima Souza, CRECI-DF 00001 F'))"))
     # 3 marca d'água
-    g.goto(U); (g.evaluate("apagaTudo()"),g.reload()); ir("imoveis"); E("A.sincroniza()"); T("#janela [data-a=fecha]").click(); T("[data-a=lote]").click(); g.wait_for_timeout(150)
+    g.goto(U); (g.evaluate("apagaTudo()"),g.reload()); ir("imoveis"); E("""(()=>{guarda();salvaIm({...lerTexto(EX),det:'Reformado, com varanda fechada e boa entrada de luz.'},EXF(true),{aut:true,quem:-1});const a=im(1);mudaPreco(a,865000);conta(a.id,`Preço atualizado para ${preco(a)}`);S.carteira.feito=true;render()})()"""); T("[data-a=lote]").click(); g.wait_for_timeout(150)
     ok("marca trava o que usa a foto",E("doIm(7).filter(p=>!passa(p)).map(p=>p.fmt).sort().join()")=="carrossel,video",E("doIm(7).map(p=>[p.fmt,passa(p)])"))
     ir("hoje"); ok("Hoje mostra a foto",'marca de outro site' in T("#tela").inner_text())
     ir("imovel/7"); g.locator("[data-a=foto]").nth(1).click(); T("[data-a=fotoTira]").click(); ok("remover a foto destrava",E("doIm(7).every(passa)"))

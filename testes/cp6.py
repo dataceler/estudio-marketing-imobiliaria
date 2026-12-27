@@ -2,6 +2,7 @@
 # Criar campanha no Meta Ads (a partir da peça aprovada) e no Google Ads (a partir da ficha do imóvel), sempre pausada, e ativar e pausar.
 # Usa uma Meta e um Google de mentira nesta máquina: nenhuma campanha é criada de verdade e nada é cobrado.
 # Precisa de Python com Playwright e do Chrome instalado. O trecho do vídeo grava o vídeo do imóvel de verdade e leva meio minuto.
+from entrada import ENTRADA, ABRE, espera
 import pathlib as _pl, tempfile as _tf, os, shutil, subprocess, time, json, threading, urllib.parse, urllib.request, re, base64
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -51,7 +52,7 @@ class Fora(BaseHTTPRequestHandler):
         if c in (f"/{ACT}/campaigns",f"/{ACT}/adsets",f"/{ACT}/adcreatives",f"/{ACT}/ads") or re.fullmatch(r"/\d+",c): return self.manda(200,{"id":novo(),"success":True})
         self.manda(404,{"error":{"message":"não existe","code":100}})
 fora=ThreadingHTTPServer(("127.0.0.1",FORA_PORTA),Fora); threading.Thread(target=fora.serve_forever,daemon=True).start()
-amb={"HOME":CASA,"PATH":os.path.dirname(shutil.which("node"))+":/usr/bin:/bin","PORTA":PORTA,"MKT_DADOS":CASA+"estudio","IG_GRAFO":FORA,"IG_ENVIO":FORA,"GG_TOKEN":FORA+"/google/token","GG_ADS":FORA,"MT_ESPERAS":"0.2,0.2"}
+amb={"HOME":CASA,"PATH":os.path.dirname(shutil.which("node"))+":/usr/bin:/bin","PORTA":PORTA,"MKT_ENTRADA":ENTRADA,"MKT_DADOS":CASA+"estudio","IG_GRAFO":FORA,"IG_ENVIO":FORA,"GG_TOKEN":FORA+"/google/token","GG_ADS":FORA,"MT_ESPERAS":"0.2,0.2"}
 falhas=[]
 def ok(n,c,x=""):
     print(("ok   " if c else "FALHA")+" "+n,x if not c else "")
@@ -64,7 +65,7 @@ amanha=(date.today()+timedelta(days=8)).isoformat(); IMG="data:image/jpeg;base64
 BASE={"chave":CHAVE,"conta":"900100200300","nome":"Teste","pagina":PAG,"destino":"link","link":"https://imobiliaria.example/x","botao":"LEARN_MORE","texto":"Texto","titulo":"Título","cidade":{"key":"269969","nome":"Brasília"},"raio":25,"idadeMin":25,"idadeMax":65,"diario":20,"fim":amanha,"imagem":IMG}
 sv=subprocess.Popen(["node",_RAIZ+"servidor.mjs"],cwd=_RAIZ,env=amb,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
 try:
-    time.sleep(1.2)
+    espera(PORTA)
     recusa("0 criar campanha pedido por outro site é recusado","/anuncios/meta/cria",BASE,403,"http://evil.example")
     for nome,muda in [("valor por dia absurdo",{"diario":90000}),("sem data de fim",{"fim":""}),("data de fim no passado",{"fim":"2020-01-01"}),("fim a mais de três meses",{"fim":(date.today()+timedelta(days=200)).isoformat()}),("raio fora do que a Meta aceita",{"raio":5}),("idade abaixo de 18",{"idadeMin":13}),("link sem https",{"link":"http://x.example"}),("imagem que não é imagem",{"imagem":"data:text/html;base64,AAAA"})]:
         recusa("0 Meta recusa "+nome,"/anuncios/meta/cria",{**BASE,**muda},400)
@@ -72,7 +73,7 @@ try:
     recusa("0 ativar com estado desconhecido é recusado","/anuncios/meta/estado",{"chave":CHAVE,"campanha":"123456","estado":"DELETED"},400)
     with sync_playwright() as p:
         b=p.chromium.launch(channel="chrome",timeout=15000); er=[]
-        g=b.new_page(viewport={"width":1440,"height":900}); g.on("pageerror",lambda x:er.append(str(x))); g.goto(U+"/?exemplo"); J=g.evaluate; w=lambda t=300:g.wait_for_timeout(t)
+        g=b.new_page(viewport={"width":1440,"height":900}); g.on("pageerror",lambda x:er.append(str(x))); g.goto(U+ABRE); J=g.evaluate; w=lambda t=300:g.wait_for_timeout(t)
         tela=lambda:J("document.querySelector('#tela').innerText")
         def W(e,timeout=8000):
             fim=time.time()+timeout/1000

@@ -3,8 +3,11 @@
 const FILMES=new Map();let filmeN=0,filmeAgora=null;
 const filmeReal=p=>!!p&&p.fmt==='video'&&ehPasseio(p)&&p.vid.mov!=='ia'&&typeof filmeSuporta==='function'&&filmeSuporta()&&trechos(p).length>=2;
 const filmeChave=p=>{const m=S.marca,a=ass(p.quem),f=p.f;return JSON.stringify([trechos(p).map(x=>{const s=srcDe(x);return [s.length,s.slice(-48),x.amb]}),p.titulo,p.vid.dur,p.vid.capa??-1,p.vid.mus,(S.trilha||'').slice(-24),p.mom,f.preco,f.neg,f.bairro,f.tipo,fatos(f),a.nome,a.fone,m.nome,m.creci,m.cor,(m.logo||'').slice(-48)])};
-const filmesGuarda=()=>dbOp('readwrite',s=>s.put([...FILMES].filter(([,v])=>v.st==='pronto').slice(-4).map(([k,v])=>[k,{blob:v.blob,ext:v.ext,capaB:v.capaB,capaSeg:v.capaSeg||0}]),'filmes')).catch(()=>{});
-async function filmesVoltam(){try{const L=await dbOp('readonly',s=>s.get('filmes'))||[];L.forEach(([k,v])=>{const e={st:'pronto',id:++filmeN,k,blob:v.blob,ext:v.ext,capaB:v.capaB,capaSeg:v.capaSeg||0,url:_criaURL(v.blob),capa:v.capaB?_criaURL(v.capaB):''};e.pr=Promise.resolve(e);FILMES.set(k,e)})}catch{}}
+async function filmesGuarda(){if(S.tranca)return;try{const c=cifrado(),L=[...FILMES].filter(([,v])=>v.st==='pronto').slice(-4),m=TXT.faz(JSON.stringify(L.map(([k,v])=>[k,{ext:v.ext,capaSeg:v.capaSeg||0,t:v.blob.type,ct:v.capaB?.type||''}]))),r={c:c?1:0,m:new Blob([c?await cifra(DK,m):m]),B:[]};
+ for(const [,v] of L)r.B.push([c?await fechaB(v.blob):v.blob,!v.capaB?null:c?await fechaB(v.capaB):v.capaB]);await dbOp('readwrite',s=>s.put(r,'filmes'))}catch{}}
+async function filmesLe(){const r=await dbOp('readonly',s=>s.get('filmes'));if(!r||!r.m)return r||[];if(r.c&&!DK)return [];const u=new Uint8Array(await r.m.arrayBuffer()),M=JSON.parse(TXT.le(r.c?await decifra(DK,u):u)),b=async(x,t)=>!x?null:r.c?abreB(x,t):x;
+ return Promise.all(M.map(async([k,v],n)=>[k,{...v,blob:await b(r.B[n][0],v.t),capaB:await b(r.B[n][1],v.ct)}]))}
+async function filmesVoltam(){try{const L=await filmesLe();L.forEach(([k,v])=>{const e={st:'pronto',id:++filmeN,k,blob:v.blob,ext:v.ext,capaB:v.capaB,capaSeg:v.capaSeg||0,url:_criaURL(v.blob),capa:v.capaB?_criaURL(v.capaB):''};e.pr=Promise.resolve(e);FILMES.set(k,e)})}catch{}}
 function filmeDe(p){const k=filmeChave(p);let e=FILMES.get(k);if(e)return e;
  if(filmeAgora&&filmeAgora.st==='montando'){filmeAgora.ctl.abort();FILMES.delete(filmeAgora.k)} // um vídeo por vez: pedir outro cancela o anterior
  e={st:'montando',pct:0,id:++filmeN,k,ctl:new AbortController(),dur:+p.vid.dur||15,novo:true};FILMES.set(k,e);filmeAgora=e;

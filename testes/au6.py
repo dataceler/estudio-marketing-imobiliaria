@@ -2,6 +2,7 @@
 # Automação de comentários ("comenta e recebe"): quem comenta a palavra-chave recebe a mensagem no direct e a resposta no comentário.
 # Usa uma Meta de mentira nesta máquina: nada sai para o Instagram de verdade.
 # Precisa de Python com Playwright e do Chrome instalado.
+from entrada import ENTRADA, ABRE
 import pathlib as _pl, tempfile as _tf, os, shutil, subprocess, time, json, threading, urllib.parse
 from datetime import datetime, timezone, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -38,7 +39,7 @@ class Meta(BaseHTTPRequestHandler):
         if p.endswith("/replies"): M["pubs"].append({"em":p.split("/")[1],**j}); return self.manda(200,{"id":str(M["prox"]+5000+len(M["pubs"]))})
         self.manda(404,{"error":{"message":"não existe","code":100,"error_subcode":33}})
 meta=ThreadingHTTPServer(("127.0.0.1",META_PORTA),Meta); threading.Thread(target=meta.serve_forever,daemon=True).start()
-amb={"HOME":CASA,"PATH":os.path.dirname(shutil.which("node"))+":/usr/bin:/bin","PORTA":PORTA,"MKT_DADOS":CASA+"estudio","IG_GRAFO":META,"IG_GRAFO_IG":META,"IG_ENVIO":META}
+amb={"HOME":CASA,"PATH":os.path.dirname(shutil.which("node"))+":/usr/bin:/bin","PORTA":PORTA,"MKT_ENTRADA":ENTRADA,"MKT_DADOS":CASA+"estudio","IG_GRAFO":META,"IG_GRAFO_IG":META,"IG_ENVIO":META}
 falhas=[]
 def ok(n,c,x=""):
     print(("ok   " if c else "FALHA")+" "+n,x if not c else "")
@@ -48,7 +49,7 @@ try:
     time.sleep(1.2)
     with sync_playwright() as p:
         b=p.chromium.launch(channel="chrome",timeout=15000); er=[]
-        g=b.new_page(viewport={"width":1440,"height":900}); g.on("pageerror",lambda x:er.append(str(x))); g.goto(U+"/?exemplo"); J=g.evaluate; w=lambda t=300:g.wait_for_timeout(t)
+        g=b.new_page(viewport={"width":1440,"height":900}); g.on("pageerror",lambda x:er.append(str(x))); g.goto(U+ABRE); J=g.evaluate; w=lambda t=300:g.wait_for_timeout(t)
         W=lambda e,timeout=8000:g.wait_for_function("() => ("+e+")",timeout=timeout); tela=lambda:J("document.querySelector('#tela').innerText")
         W("typeof gPronto!=='undefined'&&gPronto"); w()
         def passo(): J("auPasso(true)"); w(150); W("!AU.rodando"); w(150)

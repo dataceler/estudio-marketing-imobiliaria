@@ -29,7 +29,10 @@ function onde(nome){const m=achados.get(nome);if(m&&Date.now()-m.t<20000)return 
 const vivos=new Set(), mata=p=>{try{if(WIN&&p.pid)spawn('taskkill',['/pid',String(p.pid),'/T','/F'],{stdio:'ignore',windowsHide:true}).on('error',()=>{});else p.kill('SIGTERM')}catch{}};
 // Abre um programa oficial pelo arquivo dele. Devolve null se ele não está neste computador.
 function abre(nome,args,o){const f=onde(nome);if(!f)return null;const p=spawn(f,args,{windowsHide:true,...o});vivos.add(p);const sai=()=>vivos.delete(p);p.on('close',sai);p.on('error',sai);return p}
-const vazio=()=>fs.mkdtempSync(path.join(os.tmpdir(),'mkt-'));
+// As fotos de um pedido passam por uma pasta temporária só desta conta do computador, apagada no fim do pedido. Se o estúdio fechar no meio, ela é apagada ao fechar ou na próxima abertura.
+const TEMP='mkt-estudio-', temps=new Set(), vazio=()=>{const d=fs.mkdtempSync(path.join(os.tmpdir(),TEMP));temps.add(d);return d}, some=d=>{temps.delete(d);try{fs.rmSync(d,{recursive:true,force:true})}catch{}};
+try{for(const n of fs.readdirSync(os.tmpdir()))if(n.startsWith(TEMP)){const d=path.join(os.tmpdir(),n);if(Date.now()-fs.statSync(d).mtimeMs>9e5)some(d)}}catch{}
+if(!WIN)try{fs.chmodSync(DADOS,0o700)}catch{}
 function rodar(cmd,args,{entrada='',cwd=os.homedir(),limite=180000,amb=env}={}){return new Promise(ok=>{let p;try{p=abre(cmd,args,{env:amb,cwd})}catch(x){return ok({c:-1,o:'',e:String(x.message)})}if(!p)return ok({c:-1,o:'',e:'O programa oficial não está neste computador.'});let o='',e='';const t=setTimeout(()=>mata(p),limite);
  p.stdout.on('data',d=>o+=d);p.stderr.on('data',d=>e+=d);p.on('error',x=>{clearTimeout(t);ok({c:-1,o,e:String(x.message)})});p.on('close',c=>{clearTimeout(t);ok({c,o,e})});p.stdin.on('error',()=>{});p.stdin.end(entrada)})}
 
@@ -82,6 +85,8 @@ function entrar(ia,id,{nova=false,email=''}={}){fimLogin();const ch=ia+'/'+id;if
    baixa o pacote, confere a assinatura de conteúdo (sha512) que o registro informa e só então põe o programa no lugar. */
 const REGISTRO=(process.env.MKT_REGISTRO||'https://registry.npmjs.org').replace(/\/+$/,''), SIS={darwin:'darwin',win32:'win32',linux:'linux'}[process.platform]+'-'+ARQUI;
 const TRIPLO_CODEX={'darwin-arm64':'aarch64-apple-darwin','darwin-x64':'x86_64-apple-darwin','win32-x64':'x86_64-pc-windows-msvc','win32-arm64':'aarch64-pc-windows-msvc','linux-x64':'x86_64-unknown-linux-musl','linux-arm64':'aarch64-unknown-linux-musl'}[SIS];
+// No Mac, o programa baixado só vale se a assinatura digital dele for da própria empresa (o código da equipe na Apple). Com registro de teste não há o que conferir.
+const EQUIPE={claude:'Q6L2SF6YDW',chatgpt:'2DC432GLL2'}, assinado=(ia,f)=>process.platform!=='darwin'||!!process.env.MKT_REGISTRO||new Promise(ok=>{const p=spawn('/usr/bin/codesign',['--verify','--strict','-R',`=anchor apple generic and certificate leaf[subject.OU] = "${EQUIPE[ia]}"`,f],{stdio:'ignore'});p.on('error',()=>ok(false));p.on('close',c=>ok(c===0))});
 const VERSAO_OK=/^\d+\.\d+\.\d+[\w.\-]*$/;
 async function doRegistro(cam,sinal){const r=await fetch(REGISTRO+cam,{redirect:'error',signal:sinal,headers:{accept:'application/json'}});if(!r.ok)throw Error('registro '+r.status);return r.json()}
 async function pacoteDe(ia,sinal){let m,p;
@@ -112,7 +117,7 @@ async function baixa(ia,st,sinal){const nome=ia==='claude'?'claude':'codex',fina
   const total=+r.headers.get('content-length')||0,h=crypto.createHash('sha512'),gz=zlib.createGunzip({chunkSize:1<<20}),origem=Readable.fromWeb(r.body);let veio=0;
   origem.on('data',d=>{h.update(d);veio+=d.length;if(total)st.pct=Math.min(99,Math.floor(veio*100/total))});origem.on('error',e=>gz.destroy(e));origem.pipe(gz);
   await desempacota(gz,destinoDe(ia,tmp));if(h.digest('base64')!==sha)throw Error('o pacote não confere com a assinatura do registro');
-  if(!ehArq(path.join(tmp,...(ia==='claude'?['claude'+EXE]:['bin','codex'+EXE]))))throw Error('o pacote veio sem o programa');
+  const prog=path.join(tmp,...(ia==='claude'?['claude'+EXE]:['bin','codex'+EXE]));if(!ehArq(prog))throw Error('o pacote veio sem o programa');if(!await assinado(ia,prog))throw Error('a assinatura digital do programa não é de quem deveria');
   for(let n=0;;n++){try{fs.rmSync(final,{recursive:true,force:true});fs.renameSync(tmp,final);break}catch(x){if(n>4)throw x;await new Promise(r=>setTimeout(r,400))}}}finally{fs.rmSync(tmp,{recursive:true,force:true})}}
 function baixar(ia){if(anda.baixa[ia]?.p)return;const proprio=process.env['MKT_BAIXA_'+ia.toUpperCase()],ctl=new AbortController(),st=anda.baixa[ia]={p:ctl,pct:0},t=setTimeout(()=>ctl.abort(),900000);t.unref();   // MKT_BAIXA_*: só os roteiros de teste, que trocam o download por um comando
  const feito=proprio?new Promise(ok=>{const p=spawn('/bin/sh',['-c',proprio],{env,cwd:os.homedir(),stdio:'ignore'});p.on('error',ok);p.on('close',ok);ctl.signal.addEventListener('abort',()=>mata(p))}):baixa(ia,st,ctl.signal).catch(()=>{});
@@ -128,15 +133,18 @@ async function claude({sistema,texto,esquema,imgs,modelo},id){const cwd=vazio();
  const r=await rodar('claude',['-p','--input-format','stream-json',...BASE_CLAUDE,'--json-schema',JSON.stringify(esquema),'--system-prompt',sistema,'--model',MODELOS_PLANO.includes(modelo)?modelo:'sonnet'],{entrada:JSON.stringify(msg)+'\n',cwd,amb:ambDe('claude',id)});
  const {j,lim}=fluxoClaude(r.o,id);if(!j)throw Error((r.e||r.o||'sem resposta').slice(0,300));
  if(j.is_error){if(lim?.status==='rejected'||SEM_LIMITE.test(String(j.result)))throw semLimite('Esta conta do Claude chegou no limite do plano.',(lim?.resetsAt||0)*1000);throw Error(String(j.result).slice(0,300))}
- return {saida:j.structured_output??JSON.parse(j.result),modelo:Object.keys(j.modelUsage||{}).join(', ')}}finally{fs.rmSync(cwd,{recursive:true,force:true})}}
+ return {saida:j.structured_output??JSON.parse(j.result),modelo:Object.keys(j.modelUsage||{}).join(', ')}}finally{some(cwd)}}
+// O Codex é um programa que sabe mexer no computador. O estúdio não precisa disso: desliga a internet, os aplicativos, as extensões e o navegador dele, e, para texto, também o terminal.
+// Assim, uma frase escondida numa foto ou numa ficha não consegue fazer a IA abrir arquivo da pessoa.
+const SEM=['apps','plugins','hooks','multi_agent','browser_use','browser_use_external','computer_use','in_app_browser','skill_mcp_dependency_install'], CODEX_FECHADO=['-c','web_search="disabled"',...SEM.flatMap(f=>['-c',`features.${f}=false`])], CODEX_SEM_TERMINAL=['shell_tool','unified_exec'].flatMap(f=>['-c',`features.${f}=false`]);
 async function chatgpt({sistema,texto,esquema,imgs},id){const cwd=vazio(),ch='chatgpt/'+id;try{const nomes=imagens(cwd,imgs);fs.writeFileSync(path.join(cwd,'e.json'),JSON.stringify(esquema));const s=path.join(cwd,'s.json');
- const r=await rodar('codex',['exec','--skip-git-repo-check','--ephemeral','--ignore-user-config','-s','read-only',...nomes.flatMap(n=>['-i',path.join(cwd,n)]),'--output-schema',path.join(cwd,'e.json'),'-o',s,'-'],{entrada:`${sistema}\n\nResponda sem usar ferramentas.\n\n${texto}`,cwd,amb:ambDe('chatgpt',id)});
+ const r=await rodar('codex',['exec','--skip-git-repo-check','--ephemeral','--ignore-user-config','-s','read-only',...CODEX_FECHADO,...CODEX_SEM_TERMINAL,...nomes.flatMap(n=>['-i',path.join(cwd,n)]),'--output-schema',path.join(cwd,'e.json'),'-o',s,'-'],{entrada:`${sistema}\n\nResponda sem usar ferramentas.\n\n${texto}`,cwd,amb:ambDe('chatgpt',id)});
  if(!fs.existsSync(s)){const t=r.e||r.o;await infoConta('chatgpt',id,true);const L=reg.limites[ch];if(L?.cheio||SEM_LIMITE.test(t))throw semLimite('Esta conta do ChatGPT chegou no limite do plano.',L?.curto?.pct>=PERTO?L.curto.volta:L?.semana?.pct>=PERTO?L.semana.volta:0);throw Error(t.slice(-300))}
  infoConta('chatgpt',id,true).catch(()=>{});   // relê o limite depois do pedido, sem segurar a resposta
- return {saida:JSON.parse(fs.readFileSync(s,'utf8')),modelo:(r.e.match(/^model: (.+)$/m)||[])[1]||'padrão do Codex'}}finally{fs.rmSync(cwd,{recursive:true,force:true})}}
+ return {saida:JSON.parse(fs.readFileSync(s,'utf8')),modelo:(r.e.match(/^model: (.+)$/m)||[])[1]||'padrão do Codex'}}finally{some(cwd)}}
 // Mede o limite agora. No ChatGPT é uma pergunta ao programa; no Claude é um pedido mínimo, porque ele só informa o limite junto de uma resposta.
 async function medir(ia,id){const ch=ia+'/'+id;if(ia==='chatgpt'){await infoConta(ia,id,true);return reg.limites[ch]||null}
- const cwd=vazio();try{const r=await rodar('claude',['-p',...BASE_CLAUDE,'--model','haiku','Responda só: ok'],{cwd,limite:60000,amb:ambDe(ia,id)});fluxoClaude(r.o,id);return reg.limites[ch]||null}finally{fs.rmSync(cwd,{recursive:true,force:true})}}
+ const cwd=vazio();try{const r=await rodar('claude',['-p',...BASE_CLAUDE,'--model','haiku','Responda só: ok'],{cwd,limite:60000,amb:ambDe(ia,id)});fluxoClaude(r.o,id);return reg.limites[ch]||null}finally{some(cwd)}}
 // Rodízio: com "revezar" ligado, usa a conta escolhida até ela chegar perto do limite; depois a próxima livre; se todas estão no limite, a que volta primeiro.
 function ordem(ia,pref,revezar,contas){const p=contas.find(c=>c.id===pref)||contas[0];if(!p)return [];if(!revezar)return [p];
  const livre=c=>!(parada[ia+'/'+c.id]>Date.now())&&!c.limite?.cheio&&Math.max(c.limite?.curto?.pct||0,c.limite?.semana?.pct||0)<PERTO,volta=c=>parada[ia+'/'+c.id]||(c.limite?.semana?.pct>=PERTO?c.limite.semana.volta:c.limite?.curto?.volta)||0,resto=contas.filter(c=>c!==p);
@@ -148,11 +156,12 @@ async function pedeIA(ia,b){const cs=(await estado())[ia].contas.filter(c=>c.log
  if(ult.limite){const v=Math.min(...fila.map(c=>parada[ia+'/'+c.id]||Infinity));ult=Error((fila.length>1?'Todas as contas chegaram no limite do plano.':ult.message)+(isFinite(v)?` Volta às ${new Date(v).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}.`:''));ult.st=429}throw ult}
 // Pedidos fixos de edição de foto: o navegador manda só o nome do pedido, nunca o texto.
 const PED_INI='Edite a foto anexada (foto-1, nesta pasta): ', PED_FIM='Use a sua ferramenta de edição de imagem. Salve o resultado como saida.png nesta pasta. Se você não tiver ferramenta de imagem, responda apenas: SEM FERRAMENTA DE IMAGEM. Não use Python nem filtros de cor para simular.';
-const PEDIDOS=Object.fromEntries(Object.entries({ceu:'troque apenas o céu por um céu azul limpo de dia claro. Não altere o imóvel, as árvores, os móveis, as pessoas nem o enquadramento, e não acrescente nem tire nenhum objeto.',luz:'trate a foto como um fotógrafo de imóveis faria: corrija a exposição, clareie as sombras, recupere as janelas estouradas, acerte o balanço de branco e deixe as cores naturais. Não acrescente, não tire e não mude de lugar nenhum objeto, móvel, parede, piso, janela ou vista, e mantenha o enquadramento.',arruma:'tire apenas a bagunça solta, como roupas, louça, sacolas, fios, lixo, brinquedos e objetos pessoais espalhados. Mantenha exatamente os móveis, os eletrodomésticos, as paredes, o piso, as janelas, a iluminação e o enquadramento. Não acrescente nada.',mobilia:'o ambiente está vazio. Coloque móveis e decoração simples e atuais, na escala certa para o cômodo, como uma ambientação de anúncio. Não altere paredes, piso, teto, portas, janelas, a vista nem o tamanho do cômodo, e mantenha o enquadramento.'}).map(([k,t])=>[k,PED_INI+t+' '+PED_FIM]));
-async function imagem({pedido,img},id){const cwd=vazio();try{imagens(cwd,[img]);const r=await rodar('codex',['exec','--skip-git-repo-check','--ephemeral','--ignore-user-config','-s','workspace-write','-i',path.join(cwd,fs.readdirSync(cwd)[0]),'-'],{entrada:PEDIDOS[pedido],cwd,limite:280000,amb:ambDe('chatgpt',id)});
- const s=path.join(cwd,'saida.png');if(!fs.existsSync(s))throw Error(/SEM FERRAMENTA/.test(r.o)?'O seu ChatGPT não tem edição de imagem por aqui.':(r.e||r.o).slice(-200));return 'data:image/png;base64,'+fs.readFileSync(s).toString('base64')}finally{fs.rmSync(cwd,{recursive:true,force:true})}}
+const PED_TX={ceu:'troque apenas o céu por um céu azul limpo de dia claro. Não altere o imóvel, as árvores, os móveis, as pessoas nem o enquadramento, e não acrescente nem tire nenhum objeto.',luz:'trate a foto como um fotógrafo de imóveis faria: corrija a exposição, clareie as sombras, recupere as janelas estouradas, acerte o balanço de branco e deixe as cores naturais. Não acrescente, não tire e não mude de lugar nenhum objeto, móvel, parede, piso, janela ou vista, e mantenha o enquadramento.',arruma:'tire apenas a bagunça solta, como roupas, louça, sacolas, fios, lixo, brinquedos e objetos pessoais espalhados. Mantenha exatamente os móveis, os eletrodomésticos, as paredes, o piso, as janelas, a iluminação e o enquadramento. Não acrescente nada.',mobilia:'o ambiente está vazio. Coloque móveis e decoração simples e atuais, na escala certa para o cômodo, como uma ambientação de anúncio. Não altere paredes, piso, teto, portas, janelas, a vista nem o tamanho do cômodo, e mantenha o enquadramento.'};
+const PEDIDOS=Object.fromEntries(Object.entries(PED_TX).map(([k,t])=>[k,PED_INI+t+' '+PED_FIM]));
+async function imagem({pedido,img},id){const cwd=vazio();try{imagens(cwd,[img]);const r=await rodar('codex',['exec','--skip-git-repo-check','--ephemeral','--ignore-user-config','-s','workspace-write',...CODEX_FECHADO,'-c','sandbox_workspace_write.network_access=false','-i',path.join(cwd,fs.readdirSync(cwd)[0]),'-'],{entrada:PEDIDOS[pedido],cwd,limite:280000,amb:ambDe('chatgpt',id)});
+ const s=path.join(cwd,'saida.png');if(!fs.existsSync(s))throw Error(/SEM FERRAMENTA/.test(r.o)?'O seu ChatGPT não tem edição de imagem por aqui.':(r.e||r.o).slice(-200));return 'data:image/png;base64,'+fs.readFileSync(s).toString('base64')}finally{some(cwd)}}
 /* ---------- Instagram: publica na conta da própria pessoa, com a chave que ela gerou no painel da Meta ----------
-   A chave chega do navegador a cada pedido, é usada na hora e esquecida: não vai para disco, para log nem para endereço (segue no cabeçalho).
+   A chave sai do cofre deste programa a cada pedido: não passa pela página, nem por log, nem por endereço (segue no cabeçalho).
    Os endereços da Meta ficam em constantes; um teste troca por variável de ambiente. Documentação:
    developers.facebook.com/documentation/instagram-platform/content-publishing e .../content-publishing/resumable-uploads */
 const IG_GRAFO=(process.env.IG_GRAFO||'https://graph.facebook.com').replace(/\/+$/,''), IG_GRAFO_IG=(process.env.IG_GRAFO_IG||'https://graph.instagram.com').replace(/\/+$/,''),
@@ -257,10 +266,11 @@ const IG_ROTAS={conta:igContas,teste:igTeste,cria:igCria,envia:igEnvia,estado:ig
 async function instagram(q,j){const nome=q.url.slice('/instagram/'.length),rota=Object.hasOwn(IG_ROTAS,nome)&&IG_ROTAS[nome];if(!rota)return j(404,{erro:'Não existe.'});
  const lim=nome==='envia'?MAX_IG:1e5;q.setEncoding('utf8');let b='';for await(const d of q){b+=d;if(b.length>lim)return j(413,{erro:nome==='envia'?`O vídeo passou de ${IG_MAX_MB} MB, o limite deste envio. Baixe o arquivo e publique pelo aplicativo do Instagram.`:'Pedido grande demais.',tipo:'tamanho'})}
  try{b=JSON.parse(b)}catch{return j(400,{erro:'Pedido inválido.'})}
- const ch=b&&b.chave;if(typeof ch!=='string'||!/^[\x21-\x7e]{20,1000}$/.test(ch))return j(400,{erro:'Cole a chave inteira, sem espaços nem quebras de linha.',tipo:'chave'});
- try{j(200,await rota(b))}catch(x){const e=x instanceof ErroIG?x:new ErroIG('O programa do sistema não conseguiu concluir o pedido ao Instagram.','interno',500);j(e.st,{erro:e.message.split(ch).join('[chave]'),tipo:e.tipo})}}
+ if(!b||typeof b!=='object')return j(400,{erro:'Pedido inválido.'});const V=noCofre(b),nova=b.chave!==undefined;if(!nova){if(!V)return j(409,SEM_COFRE);if(!V.m['ig.chave'])return j(409,{erro:'O Instagram não está conectado.',tipo:'conexao'});b.chave=V.m['ig.chave']}   // a tela só manda chave quando a pessoa acabou de colar
+ const ch=b.chave;if(typeof ch!=='string'||!/^[\x21-\x7e]{20,1000}$/.test(ch))return j(400,{erro:'Cole a chave inteira, sem espaços nem quebras de linha.',tipo:'chave'});
+ try{const r=await rota(b);if(nova&&nome==='conta'&&V)V.pend={'ig.chave':ch};j(200,r)}catch(x){const e=x instanceof ErroIG?x:new ErroIG('O programa do sistema não conseguiu concluir o pedido ao Instagram.','interno',500);j(e.st,{erro:e.message.split(ch).join('[chave]'),tipo:e.tipo})}}
 /* ---------- Anúncios: os números do Meta Ads e do Google Ads, na conta da própria imobiliária ----------
-   Só leitura. As chaves chegam do navegador a cada pedido e não vão para disco nem para log. Não existe chave nossa embutida:
+   Só leitura. As chaves saem do cofre deste programa a cada pedido e não passam pela página nem por log. Não existe chave nossa embutida:
    cada imobiliária usa o próprio acesso, como a Meta e o Google pedem para ferramenta que a pessoa baixa e liga na própria conta.
    Meta: developers.facebook.com/docs/marketing-api/insights. Google: developers.google.com/google-ads/api/docs/start */
 class ErroAds extends Error{constructor(m,tipo='erro',st=502){super(m);this.tipo=tipo;this.st=st}}
@@ -408,7 +418,7 @@ const ggCliente=b=>{if(typeof b.id!=='string'||!GG_ID.test(b.id)||typeof b.segre
 const ggIdConta=x=>{const m=String(x||'').replace(/-/g,'');if(!/^\d{6,12}$/.test(m))throw new ErroAds('Conta inválida.','pedido',400);return m};
 // A entrada acontece no navegador da pessoa, no site do Google, e volta sozinha para este computador (127.0.0.1). Uma entrada por vez, com prazo de dez minutos.
 let ggEntrada=null;
-function ggEntrar(b){ggCliente(b);const estado=crypto.randomBytes(24).toString('base64url'),prova=crypto.randomBytes(48).toString('base64url');ggEntrada={estado,prova,id:b.id,segredo:b.segredo,ate:Date.now()+6e5,fim:null};
+function ggEntrar(b){ggCliente(b);if(!b.V)throw new ErroAds(SEM_COFRE.erro,SEM_COFRE.tipo,409);const estado=crypto.randomBytes(24).toString('base64url'),prova=crypto.randomBytes(48).toString('base64url');ggEntrada={V:b.V,estado,prova,id:b.id,segredo:b.segredo,ate:Date.now()+6e5,fim:null};
  return {estado,link:GG_AUTH+'?'+new URLSearchParams({client_id:b.id,redirect_uri:ggVolta(),response_type:'code',scope:GG_ESCOPO,access_type:'offline',prompt:'consent',state:estado,code_challenge:crypto.createHash('sha256').update(prova).digest('base64url'),code_challenge_method:'S256'})}}
 async function ggVoltou(u){const E=ggEntrada,pag=(t,x)=>`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>${t}</title><body style="font:16px/1.5 -apple-system,Segoe UI,sans-serif;max-width:480px;margin:15vh auto;padding:0 24px;color:#0b1b36"><h1 style="font-size:22px">${t}</h1><p>${x}</p></body></html>`;
  if(!E||E.fim||Date.now()>E.ate||u.searchParams.get('state')!==E.estado)return pag('Esta entrada não vale mais','Volte ao estúdio e clique em Entrar com o Google de novo.');
@@ -417,8 +427,8 @@ async function ggVoltou(u){const E=ggEntrada,pag=(t,x)=>`<!doctype html><html la
   if(!r.ok||typeof j.refresh_token!=='string'){E.fim={erro:j.error==='invalid_client'?'O Google não reconheceu o ID do cliente ou a chave secreta.':'O Google não concluiu a entrada. Tente de novo.'};return pag('Não deu para concluir',E.fim.erro+' Volte ao estúdio.')}
   E.fim={renova:j.refresh_token};return pag('Pronto','O estúdio já está ligado ao seu Google Ads. Você pode fechar esta aba e voltar ao estúdio.')}
  catch{E.fim={erro:'Sem resposta do Google. Confira a internet e tente de novo.'};return pag('Não deu para concluir','Sem resposta do Google. Volte ao estúdio e tente de novo.')}}
-// a tela pergunta se a entrada terminou; a chave de renovação é entregue uma vez e esquecida aqui
-function ggEspera({estado}){const E=ggEntrada;if(!E||E.estado!==estado)return {fim:true,erro:'Esta entrada não vale mais. Clique em Entrar com o Google de novo.'};if(!E.fim)return Date.now()>E.ate?(ggEntrada=null,{fim:true,erro:'O prazo da entrada acabou. Tente de novo.'}):{fim:false};ggEntrada=null;return {fim:true,...E.fim}}
+// a tela pergunta se a entrada terminou; a chave de renovação fica aqui, à espera da escolha da conta, e nunca é entregue à página
+function ggEspera({estado}){const E=ggEntrada;if(!E||E.estado!==estado)return {fim:true,erro:'Esta entrada não vale mais. Clique em Entrar com o Google de novo.'};if(!E.fim)return Date.now()>E.ate?(ggEntrada=null,{fim:true,erro:'O prazo da entrada acabou. Tente de novo.'}):{fim:false};ggEntrada=null;if(E.fim.erro)return {fim:true,erro:E.fim.erro};E.V.pend={'ads.g.id':E.id,'ads.g.segredo':E.segredo,'ads.g.renova':E.fim.renova};return {fim:true}}
 const ggAcessos=new Map();   // acesso de curta duração, só na memória
 async function ggAcesso(b){ggCliente(b);if(typeof b.renova!=='string'||!GG_TXT.test(b.renova))throw new ErroAds('Entre com o Google de novo.','chave',401);const k=crypto.createHash('sha256').update(b.id+'|'+b.renova).digest('hex'),m=ggAcessos.get(k);if(m&&m.ate>Date.now())return m.v;let r,j;
  try{r=await fetch(GG_TOKEN,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:b.renova,client_id:b.id,client_secret:b.segredo}),redirect:'error',signal:AbortSignal.timeout(30000)});j=await r.json().catch(()=>({}))}catch{throw new ErroAds('Sem resposta do Google. Confira a internet e tente de novo.','rede')}
@@ -547,9 +557,12 @@ async function ggEdita(b){const acesso=await ggAcesso(b),conta=ggIdConta(b.conta
 const AD_ROTAS={'meta/contas':mtContas,'meta/numeros':mtNumeros,'meta/apoio':mtApoio,'meta/cidades':mtCidades,'meta/cria':mtCria,'meta/estado':mtEstado,'meta/interesses':mtInteresses,'meta/formularios':mtFormularios,'meta/campanha':mtCampanha,'meta/edita':mtEdita,'google/entrar':ggEntrar,'google/espera':ggEspera,'google/contas':ggContas,'google/numeros':ggNumeros,'google/locais':ggLocais,'google/cria':ggCria,'google/estado':ggEstado,'google/campanha':ggCampanha,'google/edita':ggEdita};
 async function anuncios(q,j){const nome=q.url.slice('/anuncios/'.length),rota=Object.hasOwn(AD_ROTAS,nome)&&AD_ROTAS[nome];if(!rota)return j(404,{erro:'Não existe.'});
  const teto=nome==='meta/cria'?46e6:2e4;q.setEncoding('utf8');let b='';for await(const d of q){b+=d;if(b.length>teto)return j(413,{erro:'Pedido grande demais.'})}try{b=JSON.parse(b)}catch{return j(400,{erro:'Pedido inválido.'})}if(!b||typeof b!=='object')return j(400,{erro:'Pedido inválido.'});
- if(nome.startsWith('meta/')&&(typeof b.chave!=='string'||!/^[\x21-\x7e]{20,1000}$/.test(b.chave)))return j(400,{erro:'Cole a chave inteira, sem espaços nem quebras de linha.',tipo:'chave'});
+ const V=noCofre(b),meta=nome.startsWith('meta/'),nova=meta?b.chave!==undefined:b.id!==undefined||b.segredo!==undefined;
+ if(!nova&&nome!=='google/espera'){if(!V)return j(409,SEM_COFRE);const m=nome==='google/contas'&&V.pend?V.pend:V.m;if(meta)b.chave=m['ads.meta.chave'];else Object.assign(b,{id:m['ads.g.id'],segredo:m['ads.g.segredo'],renova:m['ads.g.renova']});if(!(meta?b.chave:b.renova))return j(409,{erro:`O ${meta?'Meta':'Google'} Ads não está conectado.`,tipo:'conexao'})}
+ b.V=V;if(nome==='google/espera'&&!V)return j(409,SEM_COFRE);
+ if(meta&&(typeof b.chave!=='string'||!/^[\x21-\x7e]{20,1000}$/.test(b.chave)))return j(400,{erro:'Cole a chave inteira, sem espaços nem quebras de linha.',tipo:'chave'});
  const segredos=[b.chave,b.segredo,b.renova].filter(x=>typeof x==='string'&&x.length>8);
- try{j(200,await rota(b))}catch(x){const e=x instanceof ErroAds?x:new ErroAds('O programa do sistema não conseguiu concluir a consulta.','interno',500);j(e.st,{erro:segredos.reduce((t,s)=>t.split(s).join('[chave]'),e.message),tipo:e.tipo})}}
+ try{const r=await rota(b);if(nova&&nome==='meta/contas'&&V)V.pend={'ads.meta.chave':b.chave};j(200,r)}catch(x){const e=x instanceof ErroAds?x:new ErroAds('O programa do sistema não conseguiu concluir a consulta.','interno',500);j(e.st,{erro:segredos.reduce((t,s)=>t.split(s).join('[chave]'),e.message),tipo:e.tipo})}}
 /* O navegador grava o MP4 em pedaços (moof + mdat, "fragmentado"). O Instagram pede MP4 comum, com o índice (moov) na frente.
    Esta função remonta o arquivo sem recodificar: junta as amostras de todos os pedaços e escreve as tabelas de um MP4 comum.
    Devolve null quando o arquivo já é comum e lança erro quando não entende o arquivo (aí segue o original). */
@@ -595,13 +608,92 @@ function mp4Comum(B){
  monta(0);const moovN=monta(ftyp.length+monta(0).length+8),mdat=Buffer.alloc(8);mdat.writeUInt32BE(tam+8,0);mdat.write('mdat',4,'latin1');
  return Buffer.concat([ftyp,moovN,mdat,...ordem.map(b=>B.subarray(b.de,b.ate))])}
 let ocupado=false,medindo=false;
-const SEG={'x-content-type-options':'nosniff','x-frame-options':'DENY','referrer-policy':'no-referrer','content-security-policy':"default-src 'self' 'unsafe-inline' data: blob:; img-src 'self' data: blob: https://*.cdninstagram.com https://*.fbcdn.net; connect-src 'self' data: blob: https://api.anthropic.com https://api.openai.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"};
+/* ---------- Quem pode falar com este programa ----------
+   Estar no mesmo computador não basta: outra pessoa com conta nesta máquina, ou outro programa, também alcança 127.0.0.1. Todo pedido precisa trazer a
+   entrada: um segredo que só a janela do aplicativo conhece (sorteado a cada abertura) ou, pelo terminal, o que está no link impresso, guardado num
+   arquivo que só a conta desta pessoa lê. Pelo navegador, o link vira um cookie que a página não enxerga (HttpOnly) e que outro site não manda (Strict). */
+const ENT_OK=/^[A-Za-z0-9_-]{32,64}$/, ARQ_ENT=path.join(DADOS,'entrada'), COOK='mkt_'+PORTA;
+const sorteia=()=>crypto.randomBytes(32).toString('base64url');
+function aEntrada(){const e=process.env.MKT_ENTRADA||'';delete process.env.MKT_ENTRADA;if(ENT_OK.test(e))return e;if(APP)return sorteia();try{const t=fs.readFileSync(ARQ_ENT,'utf8').trim();if(ENT_OK.test(t)){if(!WIN)fs.chmodSync(ARQ_ENT,0o600);return t}}catch{}
+ const n=sorteia();try{fs.mkdirSync(DADOS,{recursive:true,mode:0o700});fs.writeFileSync(ARQ_ENT,n,{mode:0o600})}catch{}return n}
+export const entrada=aEntrada();
+const igual=(a,b)=>{const x=Buffer.from(String(a||'')),y=Buffer.from(b);return x.length===y.length&&crypto.timingSafeEqual(x,y)};
+const cookie=q=>{for(const p of String(q.headers.cookie||'').split(';')){const i=p.indexOf('=');if(p.slice(0,i).trim()===COOK)return p.slice(i+1).trim()}return ''};
+const entrou=q=>igual(q.headers['x-estudio-entrada'],entrada)||igual(cookie(q),entrada);
+// Prova de que este é o estúdio desta pessoa, sem mostrar o segredo: o aplicativo confere antes de usar um estúdio que já estava aberto na porta.
+const prova=n=>crypto.createHmac('sha256',entrada).update('estudio|'+n).digest('hex');
+/* Chaves de acesso (IA, Instagram, anúncios). Moram aqui, no programa, e nunca na tela: a pessoa cola a chave uma vez, ela vem para cá e a página só fica
+   sabendo que existe e quais são as quatro últimas letras. Quem abrir as ferramentas do navegador, ou uma extensão dele, não encontra chave nenhuma.
+   Guardadas, ficam cifradas: no aplicativo instalado, num arquivo que só o cofre do sistema abre (Chaves do Mac, proteção de dados do Windows); aberto pelo
+   terminal, num texto que o navegador guarda e só este programa sabe abrir (cofre.chave, na pasta do estúdio). Com senha criada, vão cifradas também por ela. */
+const ARQ_COFRE=path.join(DADOS,'chaves.cofre'), ARQ_CK=path.join(DADOS,'cofre.chave');let cofre=null;export const usaCofre=c=>{cofre=c};
+const gravaFirme=(f,d)=>{fs.mkdirSync(DADOS,{recursive:true,mode:0o700});const t=f+'.novo';fs.writeFileSync(t,d,{mode:0o600});fs.renameSync(t,f)};
+const SECRETA=/^(?:chave\.(?:claude|chatgpt)|ig\.chave|ads\.meta\.chave|ads\.g\.(?:segredo|renova))$/, FICHA=/^(?:ig\.(?:tipo|conta|usuario|desde)|ads\.g\.id)$/;   // FICHA: não abre nada, mas diz de quem é a conta
+const doCofreSo=o=>Object.fromEntries(Object.entries(o&&typeof o==='object'?o:{}).filter(([k,v])=>(SECRETA.test(k)||FICHA.test(k))&&typeof v==='string'&&v.length>0&&v.length<=2000));
+const fechaG=(k,t)=>{const iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',k,iv),x=Buffer.concat([c.update(t,'utf8'),c.final()]);return Buffer.concat([iv,x,c.getAuthTag()]).toString('base64')};
+const abreG=(k,t)=>{const u=Buffer.from(t,'base64'),d=crypto.createDecipheriv('aes-256-gcm',k,u.subarray(0,12));d.setAuthTag(u.subarray(-16));return Buffer.concat([d.update(u.subarray(12,-16)),d.final()]).toString('utf8')};
+function chaveDaqui(){try{const k=Buffer.from(fs.readFileSync(ARQ_CK,'utf8').trim(),'base64');if(k.length===32)return k}catch{}const k=crypto.randomBytes(32);gravaFirme(ARQ_CK,k.toString('base64'));return k}
+const abertos=new Map(), noCofre=b=>b&&typeof b.cofre==='string'?abertos.get(b.cofre):undefined, SEM_COFRE={erro:'O estúdio foi reaberto. Recarregue esta tela.',tipo:'cofre'};   // abertos: só na memória; pend: chave conferida que ainda espera a escolha da conta
+const daDK=b=>{const c=typeof b.sessao==='string'&&sessoes.get(b.sessao);return c?Buffer.from(c,'base64'):null};
+const resumo=V=>({app:V.app,tem:Object.keys(V.m).filter(k=>SECRETA.test(k)),fim:Object.fromEntries(['claude','chatgpt'].filter(k=>V.m['chave.'+k]).map(k=>[k,V.m['chave.'+k].slice(-4)])),ficha:Object.fromEntries(Object.entries(V.m).filter(([k])=>FICHA.test(k)))});
+// grava e devolve o que a tela precisa saber. "texto" só existe fora do aplicativo: é o pacote cifrado que o navegador guarda e não sabe abrir.
+const guardaV=V=>V.fila=V.fila.catch(()=>{}).then(async()=>{const vazio=!Object.keys(V.m).length;let t=JSON.stringify(V.m);if(V.dk)t='c1:'+fechaG(V.dk,t);
+ if(V.app){if(vazio)fs.rmSync(ARQ_COFRE,{force:true});else gravaFirme(ARQ_COFRE,await cofre.fecha(t));return {...resumo(V),texto:''}}return {...resumo(V),texto:vazio?'':'s1:'+fechaG(chaveDaqui(),t)}});
+async function abreV(b){const app=!!(cofre&&await cofre.tem()),V={m:{},pend:null,dk:daDK(b),app,fila:Promise.resolve()};let ruim=false,muda=false;
+ const le=t=>{if(!t)return;try{if(t.startsWith('s1:'))t=abreG(chaveDaqui(),t.slice(3));const c=t.startsWith('c1:');if(c){if(!V.dk)throw 0;t=abreG(V.dk,t.slice(3))}else if(V.dk)muda=true;Object.assign(V.m,doCofreSo(JSON.parse(t)))}catch{ruim=true}};
+ const local=typeof b.texto==='string'&&b.texto.length<=1e5?b.texto:'';if(local){le(local);if(app||!local.startsWith('s1:'))muda=true}
+ if(app&&fs.existsSync(ARQ_COFRE))try{le(await cofre.abre(fs.readFileSync(ARQ_COFRE)))}catch{ruim=true}
+ const antigas=doCofreSo(b.antigas);if(Object.keys(antigas).length){V.m={...antigas,...V.m};muda=true}
+ const id=sorteia();abertos.set(id,V);while(abertos.size>8)abertos.delete(abertos.keys().next().value);return {cofre:id,...(muda&&!(ruim&&!Object.keys(V.m).length)?await guardaV(V):resumo(V)),...(ruim?{ruim}:{})}}
+async function doCofre(b){if(b.acao==='abre')return abreV(b);if(b.acao==='limpa'){abertos.delete(b.cofre);if(cofre)fs.rmSync(ARQ_COFRE,{force:true});return {ok:true}}
+ if(b.acao==='fecha'){abertos.delete(b.cofre);return {ok:true}}const V=noCofre(b);if(!V)return {st:409,...SEM_COFRE};
+ if(b.acao==='poe'&&b.itens&&typeof b.itens==='object'){for(const [k,v] of Object.entries(b.itens))if((SECRETA.test(k)||FICHA.test(k))&&(v===''||typeof v==='string'&&v.length<=2000)){if(v)V.m[k]=v;else delete V.m[k]}return guardaV(V)}
+ if(b.acao==='aceita'){if(!V.pend)return {st:409,erro:'Cole a chave de novo.'};Object.assign(V.m,V.pend,Object.fromEntries(Object.entries(doCofreSo(b.mais)).filter(([k])=>FICHA.test(k))));V.pend=null;return guardaV(V)}
+ if(b.acao==='solta'){V.pend=null;return {ok:true}}
+ if(b.acao==='tranca'){V.dk=daDK(b);return guardaV(V)}
+ if(b.acao==='confere'&&IASOK.includes(b.ia)){if(!CHAVE_OK.test(b.chave||''))return {st:400,erro:'Cole a chave inteira, sem espaços nem quebras de linha.'};try{await chaveVale(b.ia,b.chave)}catch(x){return {st:502,erro:x.message.split(b.chave).join('[chave]')}}V.m['chave.'+b.ia]=b.chave;return guardaV(V)}
+ return null}
+/* ---------- IA pela chave de API da própria pessoa ----------
+   A chamada sai daqui, não do navegador: a chave não passa pela página e a página não precisa de licença para falar com a internet. */
+const CHAVE_OK=/^[\x21-\x7e]{8,1000}$/, API={claude:(process.env.MKT_ANTHROPIC||'https://api.anthropic.com').replace(/\/+$/,''),chatgpt:(process.env.MKT_OPENAI||'https://api.openai.com').replace(/\/+$/,'')}, DONO={claude:'Anthropic',chatgpt:'OpenAI'}, NOME={claude:'Claude',chatgpt:'ChatGPT'};
+const cabIA=(ia,ch)=>ia==='claude'?{'content-type':'application/json','x-api-key':ch,'anthropic-version':'2026-10-21'}:{'content-type':'application/json',authorization:'Bearer '+ch};
+const erroDe=(st,msg,dono)=>st===401||st===403?`A ${dono} recusou a chave. Confira se ela está inteira e ativa.`:st===429?`A ${dono} avisou que o limite da sua conta foi atingido. Tente de novo em instantes.`:/credit|billing|quota/i.test(msg)?`A conta da ${dono} está sem crédito.`:st>=500?`A ${dono} está fora do ar agora. Tente de novo em instantes.`:`A ${dono} respondeu com erro: ${String(msg).slice(0,160)}`;
+async function falaIA(ia,ch,cam,corpo,mais={},limite=240000){let r;try{r=await fetch(API[ia]+cam,{method:corpo?'POST':'GET',headers:{...cabIA(ia,ch),...mais},body:corpo?JSON.stringify(corpo):undefined,redirect:'error',signal:AbortSignal.timeout(limite)})}catch(x){throw Error(x?.name==='TimeoutError'?`A ${DONO[ia]} demorou demais para responder.`:`Sem conexão com a ${DONO[ia]}. Confira a internet.`)}
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(erroDe(r.status,j.error?.message||'',DONO[ia]).split(ch).join('[chave]'));return j}
+const chaveVale=(ia,ch)=>falaIA(ia,ch,ia==='claude'?'/v1/models?limit=100':'/v1/models',null,{},30000);
+async function pedeChave(ia,ch,{sistema,texto,esquema,imagens,modelo},vez=0){const model=typeof modelo==='string'&&/^[\w.-]{3,60}$/.test(modelo)?modelo:ia==='claude'?'claude-opus-5-6':'gpt-6.3-astra',L=lidas(imagens);
+ if(ia==='claude'){const haiku=/haiku/.test(model),corpo={model,max_tokens:16000,system:sistema,output_config:{effort:'low',format:{type:'json_schema',schema:esquema}},messages:[{role:'user',content:[...L.map(x=>({type:'image',source:{type:'base64',media_type:'image/'+x.tipo,data:x.dado}})),{type:'text',text:texto}]}],...(haiku?{}:{fallbacks:'default'})};
+  const j=await falaIA(ia,ch,'/v1/messages',corpo,haiku?{}:{'anthropic-beta':'server-side-fallback-2026-07-01'});if(j.stop_reason==='refusal')throw Error('O Claude recusou este pedido.');
+  if(j.stop_reason==='schema_enforcement_failed'){if(vez<1)return pedeChave(ia,ch,{sistema,texto,esquema,imagens,modelo},vez+1);throw Error('O Claude não devolveu a resposta no formato pedido.')}if(j.stop_reason==='max_tokens')throw Error('A resposta do Claude ficou longa demais.');
+  try{return JSON.parse((j.content||[]).find(b=>b.type==='text').text)}catch{throw Error('O Claude devolveu uma resposta que não deu para ler.')}}
+ const j=await falaIA(ia,ch,'/v1/responses',{model,instructions:sistema,input:[{role:'user',content:[...L.map(x=>({type:'input_image',image_url:`data:image/${x.tipo};base64,${x.dado}`})),{type:'input_text',text:texto}]}],text:{format:{type:'json_schema',name:'resposta',strict:true,schema:esquema}}});
+ const P=(j.output||[]).flatMap(o=>o.content||[]);if(P.some(c=>c.type==='refusal'))throw Error('O ChatGPT recusou este pedido.');try{return JSON.parse(P.find(c=>c.type==='output_text').text)}catch{throw Error('O ChatGPT devolveu uma resposta que não deu para ler.')}}
+const TAMS=['1536x1024','1024x1536','1024x1024'];
+async function imagemChave(ch,pedido,img,tam){const [x]=lidas([img]),t=PED_TX[pedido],j=await falaIA('chatgpt',ch,'/v1/images/edits',{model:'gpt-image-2.6-flare',prompt:t[0].toUpperCase()+t.slice(1),images:[{image_url:`data:image/${x.tipo};base64,${x.dado}`}],quality:'medium',size:TAMS.includes(tam)?tam:TAMS[2]},{},280000),b=j.data?.[0]?.b64_json;
+ if(typeof b!=='string'||!/^[A-Za-z0-9+/]+=*$/.test(b))throw Error('A OpenAI não devolveu a foto.');return 'data:image/png;base64,'+b}
+// Sessão: a chave que abre os dados, enquanto alguém está dentro, fica só na memória deste programa. Some ao sair ou ao fechar o estúdio; nunca vai para o disco.
+const sessoes=new Map();
+function daSessao(b){if(typeof b.id!=='string'||!ENT_OK.test(b.id))return null;if(b.acao==='tira'){sessoes.delete(b.id);return {ok:true}}if(b.acao==='pega')return {chave:sessoes.get(b.id)||''};
+ if(b.acao==='poe'&&typeof b.chave==='string'&&/^[A-Za-z0-9+/]{43}=$/.test(b.chave)){sessoes.delete(b.id);sessoes.set(b.id,b.chave);while(sessoes.size>8)sessoes.delete(sessoes.keys().next().value);return {ok:true}}return null}
+// A página só roda o código que veio no próprio arquivo: cada bloco tem a sua marca (sha256). Código posto no meio de um texto, de um comentário ou de um nome não roda.
+const TELA=path.join(AQUI,'estudio.html');let cspMem='',cspT=-1;
+function csp(){try{const t=fs.statSync(TELA).mtimeMs;if(t!==cspT){const h=[...fs.readFileSync(TELA,'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>`'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`);cspMem=h.join(' ');cspT=t}}catch{}
+ return `default-src 'none'; script-src ${cspMem||"'none'"}; worker-src blob:; style-src 'unsafe-inline'; img-src 'self' data: blob: https://*.cdninstagram.com https://*.fbcdn.net; media-src data: blob:; connect-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`}
+const SEG={'x-content-type-options':'nosniff','x-frame-options':'DENY','referrer-policy':'no-referrer','cross-origin-resource-policy':'same-origin','cross-origin-opener-policy':'same-origin','permissions-policy':'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), hid=(), midi=()','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"};
+const FECHADA='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Estúdio de marketing</title><body style="font:16px/1.5 -apple-system,Segoe UI,sans-serif;max-width:480px;margin:15vh auto;padding:0 24px;color:#0b1b36"><h1 style="font-size:22px">Abra pelo aplicativo ou pelo atalho</h1><p>Por segurança, o estúdio só abre na janela do aplicativo ou pelo link que o atalho "abrir" mostra. Assim, outra pessoa ou outro programa deste computador não entra nos seus dados.</p></body></html>';
 const sv=http.createServer(async(q,s)=>{const j=(c,o)=>{s.writeHead(c,{'content-type':'application/json; charset=utf-8','cache-control':'no-store',...SEG});s.end(JSON.stringify(o))};
  if(!HOSTS.includes(q.headers.host))return j(403,{erro:'Só responde nesta máquina.'});
- if(q.method==='GET'&&(q.url==='/'||q.url.startsWith('/?'))){s.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store',...SEG});return fs.createReadStream(path.join(AQUI,'estudio.html')).pipe(s)}
- if(q.method==='GET'&&q.url.startsWith('/anuncios/google/volta?')){const h=await ggVoltou(new URL(q.url,'http://127.0.0.1'));s.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store',...SEG});return s.end(h)}
- if(q.method==='GET'&&q.url==='/estado'){const og=q.headers.origin;if(og&&!HOSTS.some(h=>og===`http://${h}`))return j(403,{erro:'Pedido recusado.'});return j(200,await estado())}
+ const html=(c,t,mais={})=>{s.writeHead(c,{'content-type':'text/html; charset=utf-8','cache-control':'no-store',...SEG,...mais});s.end(t)};
+ if(q.method==='GET'&&q.url.startsWith('/prova?')){const n=new URL(q.url,'http://127.0.0.1').searchParams.get('n')||'';return /^[a-f0-9]{32,64}$/.test(n)?j(200,{prova:prova(n)}):j(400,{erro:'Pedido inválido.'})}
+ if(q.method==='GET'&&(q.url==='/'||q.url.startsWith('/?'))){const u=new URL(q.url,'http://127.0.0.1'),e=u.searchParams.get('entrada');
+  if(e!==null){if(!igual(e,entrada))return html(403,FECHADA);u.searchParams.delete('entrada');return html(302,'',{location:'/'+u.search.replace(/=(?=&|$)/g,''),'set-cookie':`${COOK}=${entrada}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`})}
+  if(!entrou(q))return html(403,FECHADA);s.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store',...SEG,'content-security-policy':csp()});return fs.createReadStream(TELA).pipe(s)}
+ if(q.method==='GET'&&q.url.startsWith('/anuncios/google/volta?')){return html(200,await ggVoltou(new URL(q.url,'http://127.0.0.1')))}   // volta do Google, no navegador da pessoa: quem protege esta é o código de estado, sorteado a cada entrada
+ if(!entrou(q)||q.headers['sec-fetch-site']==='cross-site')return j(403,{erro:'Abra o estúdio pelo aplicativo ou pelo atalho.',tipo:'entrada'});
+ if(q.method==='GET'&&(q.url==='/estado'||q.url==='/estado?sem=conta')){const og=q.headers.origin;if(og&&!HOSTS.some(h=>og===`http://${h}`))return j(403,{erro:'Pedido recusado.'});const e=await estado();if(q.url!=='/estado')for(const k of IASOK){e[k].conta=null;for(const c of e[k].contas)c.conta=null}return j(200,e)}
  if(q.method!=='POST'||!HOSTS.some(h=>q.headers.origin===`http://${h}`)||!/^application\/json/.test(q.headers['content-type']||''))return j(403,{erro:'Pedido recusado.'});
+ if(q.url==='/chaves'||q.url==='/sessao'){q.setEncoding('utf8');let c='';for await(const d of q){c+=d;if(c.length>2e5)return j(413,{erro:'Pedido grande demais.'})}try{c=JSON.parse(c)}catch{c=null}
+  try{const r=c&&typeof c==='object'?await(q.url==='/chaves'?doCofre(c):daSessao(c)):null;if(!r)return j(400,{erro:'Pedido inválido.'});const {st=200,...o}=r;return j(st,o)}catch{return j(500,{erro:'Não deu para usar o cofre deste computador.'})}}
  if(q.url.startsWith('/instagram/'))return instagram(q,j);
  if(q.url.startsWith('/anuncios/'))return anuncios(q,j);
  q.setEncoding('utf8');let b='';for await(const d of q){b+=d;if(b.length>MAX)return j(413,{erro:'Pedido grande demais.'})} try{b=JSON.parse(b)}catch{return j(400,{erro:'Pedido inválido.'})}
@@ -615,16 +707,18 @@ const sv=http.createServer(async(q,s)=>{const j=(c,o)=>{s.writeHead(c,{'content-
  if(q.url==='/conectar'){try{entrar(b.ia,conta)}catch{return j(502,{erro:'Não deu para abrir a entrada.'})}return j(200,{ok:true})}
  if(q.url==='/conta/sai'){if(conta==='computador')return j(400,{erro:'O estúdio não sai da conta deste computador.'});if(anda.login?.ch===ch)fimLogin();else await sai(b.ia,conta);return j(200,{ok:true})}
  if(q.url==='/limite'){if(medindo||ocupado)return j(200,{limite:reg.limites[ch]||null});medindo=true;try{return j(200,{limite:await medir(b.ia,conta)})}catch{return j(200,{limite:reg.limites[ch]||null})}finally{medindo=false}}   // medir não segura um pedido de verdade: todo pedido já traz o limite
- if(q.url==='/imagem'){if(b.ia!=='chatgpt'||typeof b.pedido!=='string'||!Object.hasOwn(PEDIDOS,b.pedido)||typeof b.imagem!=='string')return j(400,{erro:'Pedido inválido.'});if(ocupado)return j(429,{erro:'Já tem um pedido em andamento. Espere terminar.'});
+ const V=b.modo==='chave'?noCofre(b):null,ch0=V?.m['chave.'+b.ia];if(b.modo==='chave'&&['/ia','/imagem'].includes(q.url)){if(!V)return j(409,SEM_COFRE);if(!ch0)return j(409,{erro:`Conecte o ${NOME[b.ia]} em Ajustes.`,tipo:'conexao'})}
+ if(q.url==='/imagem'){if(b.ia!=='chatgpt'||typeof b.pedido!=='string'||!Object.hasOwn(PEDIDOS,b.pedido)||typeof b.imagem!=='string')return j(400,{erro:'Pedido inválido.'});if(ch0)try{return j(200,{imagem:await imagemChave(ch0,b.pedido,b.imagem,b.tam)})}catch(x){return j(502,{erro:x.message})}if(ocupado)return j(429,{erro:'Já tem um pedido em andamento. Espere terminar.'});
   ocupado=true;const t=Date.now();try{const cs=(await estado()).chatgpt.contas.filter(c=>c.logada),c=ordem('chatgpt',conta,!!b.revezar,cs)[0];if(!c)return j(409,{erro:'Conecte a sua assinatura primeiro.'});j(200,{imagem:await imagem({pedido:b.pedido,img:b.imagem},c.id),segundos:Math.round((Date.now()-t)/100)/10})}catch(x){j(502,{erro:'A IA não devolveu a foto: '+x.message})}finally{ocupado=false}return}
  if(q.url!=='/ia')return j(404,{erro:'Não existe.'});
- if(typeof b.sistema!=='string'||typeof b.texto!=='string'||!b.esquema||typeof b.esquema!=='object')return j(400,{erro:'Pedido incompleto.'});
+ if(typeof b.sistema!=='string'||typeof b.texto!=='string'||!b.esquema||typeof b.esquema!=='object')return j(400,{erro:'Pedido incompleto.'});if(ch0)try{return j(200,{saida:await pedeChave(b.ia,ch0,b)})}catch(x){return j(502,{erro:x.message})}
  if(ocupado)return j(429,{erro:'Já tem um pedido em andamento. Espere terminar.'});
  ocupado=true;const t=Date.now();try{j(200,{...await pedeIA(b.ia,b),segundos:Math.round((Date.now()-t)/100)/10})}
  catch(x){j(x.st||502,{erro:x.st?x.message:'A IA não respondeu: '+x.message})}finally{ocupado=false}
 });
+const LINK_ENTRA=`http://127.0.0.1:${PORTA}/?entrada=${entrada}`, abreNavegador=()=>{if(process.env.MKT_ABRE==='1')try{spawn(WIN?'explorer.exe':process.platform==='darwin'?'/usr/bin/open':'xdg-open',[LINK_ENTRA],{stdio:'ignore',detached:true}).on('error',()=>{}).unref()}catch{}};
 // Pelo terminal, um erro ao abrir encerra o programa. O aplicativo instalado importa este arquivo, espera por "pronto" e decide o que mostrar.
-export const pronto=new Promise((ok,erro)=>{sv.on('error',e=>{if(APP)return erro(e);console.error(e.code==='EADDRINUSE'?`O sistema já está aberto. Abra http://127.0.0.1:${PORTA} no navegador.`:'Não deu para abrir o sistema: '+e.message);process.exit(1)});
- sv.listen(PORTA,'127.0.0.1',()=>{if(!APP)console.log(`Estúdio de marketing aberto em http://127.0.0.1:${PORTA}`);ok({porta:PORTA})})});
+export const pronto=new Promise((ok,erro)=>{sv.on('error',e=>{if(APP)return erro(e);const ja=e.code==='EADDRINUSE';console.error(ja?`O sistema já está aberto. Abra este link no navegador:\n${LINK_ENTRA}`:'Não deu para abrir o sistema: '+e.message);if(ja)abreNavegador();setTimeout(()=>process.exit(1),300)});
+ sv.listen(PORTA,'127.0.0.1',()=>{if(!APP){console.log(`Estúdio de marketing aberto. Entre por este link (não passe para ninguém):\n${LINK_ENTRA}`);abreNavegador()}ok({porta:PORTA})})});
 // Ao fechar o aplicativo: cancela a entrada e o download em andamento e encerra os programas oficiais que ainda estiverem rodando.
-export function fechar(){try{fimLogin()}catch{}for(const ia of IASOK)try{anda.baixa[ia]?.p?.abort()}catch{}for(const p of vivos)mata(p);try{sv.close()}catch{}}
+export function fechar(){try{fimLogin()}catch{}for(const ia of IASOK)try{anda.baixa[ia]?.p?.abort()}catch{}for(const p of vivos)mata(p);for(const d of [...temps])some(d);sessoes.clear();abertos.clear();try{sv.close()}catch{}}

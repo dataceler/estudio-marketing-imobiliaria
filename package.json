@@ -5,12 +5,14 @@
   "description": "Estúdio de marketing da imobiliária: anúncios, posts, vídeos e fotos tratadas, no seu computador.",
   "author": "Dataceler",
   "license": "MIT",
+  "repository": {"type": "git", "url": "git+https://github.com/dataceler/estudio-marketing-imobiliaria.git"},
   "private": true,
   "main": "app/principal.mjs",
   "estudio": {
     "atualizacoes": "",
     "pagina": "",
-    "chave": ""
+    "chave": "",
+    "codigo": "https://github.com/dataceler/estudio-marketing-imobiliaria"
   },
   "scripts": {
     "app": "electron .",
@@ -105,6 +107,15 @@
     "toolsets": {
       "nsis": "1.2.1",
       "winCodeSign": "1.1.0"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
     }
   }
 }

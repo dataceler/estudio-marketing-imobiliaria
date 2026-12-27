@@ -1,7 +1,7 @@
 /* anuncios.js: os números dos anúncios da imobiliária no Meta Ads e no Google Ads, num lugar só. Só leitura.
    Carrega depois de automacao.js e antes de acoes.js; quem monta faz Object.assign(A,AAD).
-   Não existe chave nossa: cada imobiliária liga a própria conta. As chaves ficam só neste aparelho (localStorage, nunca em S)
-   e seguem para a Meta e para o Google pelo programa local (rotas /anuncios/...). Os números das duas plataformas ficam em abas
+   Não existe chave nossa: cada imobiliária liga a própria conta. As chaves ficam no cofre do programa local, que é quem
+   fala com a Meta e com o Google (rotas /anuncios/...): esta página nunca as lê. Os números das duas plataformas ficam em abas
    separadas, sem somar um com o outro: cada uma conta resultado de um jeito. */
 S.ads={aba:'meta',periodo:'30',criadas:[],meta:{conta:'',nome:'',dados:null,quando:0,erro:''},google:{conta:'',login:'',nome:'',dados:null,quando:0,erro:''}};
 const AD={rodando:'',contas:null,graf:[],rt:0};                                   // estado de tela
@@ -11,20 +11,19 @@ const AD_DOC_META='https://developers.facebook.com/docs/marketing-api/get-starte
 function adDatas(p){const h=new Date(),iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
  if(p==='mes')return {de:iso(new Date(h.getFullYear(),h.getMonth(),1)),ate:iso(h)};if(p==='passado')return {de:iso(new Date(h.getFullYear(),h.getMonth()-1,1)),ate:iso(new Date(h.getFullYear(),h.getMonth(),0))};
  const a=new Date(h);a.setDate(a.getDate()-((+p||30)-1));return {de:iso(a),ate:iso(h)}}
-async function adPede(rota,dados){let r;try{r=await fetch('/anuncios/'+rota,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(dados)})}catch{throw Error('O programa do sistema não respondeu.')}
- const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(j.erro||'O programa do sistema não respondeu.'),{tipo:j.tipo});return j}
-const adChaves=k=>k==='meta'?{chave:LS.pega('ads.meta.chave')}:{id:LS.pega('ads.g.id'),segredo:LS.pega('ads.g.segredo'),renova:LS.pega('ads.g.renova')};
-const adLigado=k=>!!LS.pega(k==='meta'?'ads.meta.chave':'ads.g.renova')&&!!S.ads[k].conta,adNa=()=>rota()[0]==='anuncios';
+async function adPede(rota,dados){let r;try{r=await pedeComCofre('/anuncios/'+rota,dados)}catch{throw Error('O programa do sistema não respondeu.')}
+ const j=r.j;if(!r.ok)throw Object.assign(Error(j.erro||'O programa do sistema não respondeu.'),{tipo:j.tipo});return j}
+const adLigado=k=>temChave(k==='meta'?'ads.meta.chave':'ads.g.renova')&&!!S.ads[k].conta,adNa=()=>rota()[0]==='anuncios';
 async function adAtualiza(k,forca){const c=S.ads[k];if(!adLigado(k)||AD.rodando||!temPonte())return;const {de,ate}=adDatas(S.ads.periodo),d=c.dados;
  if(!forca&&d&&d.de===de&&d.ate===ate&&Date.now()-c.quando<6e5)return;       // os números mudam devagar e as plataformas limitam as consultas: dez minutos de folga
  if(!forca&&c.erro&&c.tentou===de+ate&&Date.now()-c.falhou<6e4)return;       // depois de um erro, não fica tentando sozinho
- AD.rodando=k;if(adNa())render();try{c.dados=await adPede(k+'/numeros',{...adChaves(k),conta:c.conta,login:c.login||'',de,ate});c.quando=Date.now();c.erro='';c.nome=c.dados.conta.nome||c.nome}
+ AD.rodando=k;if(adNa())render();try{c.dados=await adPede(k+'/numeros',{conta:c.conta,login:c.login||'',de,ate});c.quando=Date.now();c.erro='';c.nome=c.dados.conta.nome||c.nome}
  catch(e){c.erro=e.message;c.tentou=de+ate;c.falhou=Date.now();if(e.tipo==='chave')c.vencida=true}finally{AD.rodando='';agendaSalva();if(adNa())render()}}
 function adInicia(){const P={aba:'meta',periodo:'30',criadas:[],meta:{conta:'',nome:'',dados:null,quando:0,erro:''},google:{conta:'',login:'',nome:'',dados:null,quando:0,erro:''}};S.ads={...P,...(S.ads||{})};for(const k of ['meta','google'])S.ads[k]={...P[k],...(S.ads[k]||{})}}
 
 /* --- números e gráfico --- */
 const adMoeda=(v,m)=>{try{return new Intl.NumberFormat('pt-BR',{style:'currency',currency:m||'BRL'}).format(v)}catch{return 'R$ '+v.toFixed(2)}},adInt=v=>new Intl.NumberFormat('pt-BR',{maximumFractionDigits:v%1?1:0}).format(v),adPct=v=>new Intl.NumberFormat('pt-BR',{style:'percent',minimumFractionDigits:2,maximumFractionDigits:2}).format(v);
-const adCurto=v=>new Intl.NumberFormat('pt-BR',{notation:'compact',maximumFractionDigits:1}).format(v),adDia=d=>d.slice(8)+'/'+d.slice(5,7),adRes=(x,k)=>k==='meta'?(x.conversas||0)+(x.leads||0):x.conversoes||0;
+const adCurto=v=>new Intl.NumberFormat('pt-BR',{notation:'compact',maximumFractionDigits:1}).format(v),adDia=d=>esc(String(d).slice(8)+'/'+String(d).slice(5,7)),adRes=(x,k)=>k==='meta'?(x.conversas||0)+(x.leads||0):x.conversoes||0;
 const adSoma=L=>L.reduce((t,x)=>({gasto:t.gasto+x.gasto,impressoes:t.impressoes+x.impressoes,cliques:t.cliques+x.cliques,conversas:t.conversas+(x.conversas||0),leads:t.leads+(x.leads||0),conversoes:t.conversoes+(x.conversoes||0)}),{gasto:0,impressoes:0,cliques:0,conversas:0,leads:0,conversoes:0});
 const adPasso=max=>{if(max<=0)return 1;const b=max/4,p=10**Math.floor(Math.log10(b)),m=b/p;return (m<=1?1:m<=2?2:m<=5?5:10)*p};
 // colunas de uma série só, uma por dia: base reta, topo arredondado, grade discreta e o valor ao passar o mouse ou focar.
@@ -64,11 +63,11 @@ T.anuncios=()=>{if(S.eu>=0)return T.hoje();const k=S.ads.aba==='google'?'google'
 
 /* --- conectar --- */
 const adForm=(t,corpo)=>abre(`<form class="cor" data-f="${t}">${corpo}<p class="nota" id="adErro" role="alert"></p></form>`),adDiz=t=>{const e=$('#adErro');if(e)e.textContent=t};
-function adEscolhe(k,contas){AD.contas={k,contas};abre(`<div class="cor"><h2>Qual conta de anúncios?</h2><div class="plista">${contas.map((c,i)=>`<div class="pl"><span class="pt"><b>${esc(c.nome||'Conta '+c.id)}</b><span class="nota">${esc(c.id)}${c.moeda?' · '+esc(c.moeda):''}${c.ativa===false?' · desativada':''}</span></span><span class="linha"><button class="bt p" data-a="adConta" data-v="${i}">Usar</button></span></div>`).join('')}</div><div class="linha"><button class="bt" data-a="fecha">Cancelar</button></div></div>`)}
+function adEscolhe(k,contas,guarda){AD.contas={k,contas,guarda};abre(`<div class="cor"><h2>Qual conta de anúncios?</h2><div class="plista">${contas.map((c,i)=>`<div class="pl"><span class="pt"><b>${esc(c.nome||'Conta '+c.id)}</b><span class="nota">${esc(c.id)}${c.moeda?' · '+esc(c.moeda):''}${c.ativa===false?' · desativada':''}</span></span><span class="linha"><button class="bt p" data-a="adConta" data-v="${i}">Usar</button></span></div>`).join('')}</div><div class="linha"><button class="bt" data-a="fecha">Cancelar</button></div></div>`)}
 function adGuarda(k,c){Object.assign(S.ads[k],{conta:c.id,login:c.login||'',nome:c.nome||'',dados:null,quando:0,erro:'',vencida:false});S.ads.aba=k;AD.contas=null;if(J.open)J.close();agendaSalva();avisa(AD_NOME[k]+' conectado.');render()}
 const AAD={
  adAba:d=>{S.ads.aba=d.v;render()},adAgora:()=>adAtualiza(S.ads.aba==='google'?'google':'meta',true),
- adConta:d=>{const x=AD.contas,c=x&&x.contas[+d.v];if(c)adGuarda(x.k,c)},
+ adConta:async d=>{const x=AD.contas,c=x&&x.contas[+d.v];if(!c)return;try{await x.guarda()}catch(e){return avisa(e.message)}adGuarda(x.k,c)},
  adSai:d=>{const k=d.v==='google'?'google':'meta';for(const n of k==='meta'?['ads.meta.chave']:['ads.g.id','ads.g.segredo','ads.g.renova'])LS.poe(n,'');Object.assign(S.ads[k],{conta:'',login:'',nome:'',dados:null,quando:0,erro:'',vencida:false});agendaSalva();avisa(AD_NOME[k]+' desconectado deste aparelho.');render()},
  adMeta:()=>adForm('adMeta',`<h2>Conectar o Meta Ads</h2><p>Você faz isto uma vez. A Meta pede que cada empresa use o próprio acesso para ler os próprios anúncios. É de graça e, para a sua própria conta, não passa por análise da Meta.</p>
   <ol style="margin:0;padding-left:22px;display:grid;gap:10px;line-height:1.45"><li>Em <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener" style="color:inherit">developers.facebook.com/apps</a>, crie um aplicativo ligado ao portfólio empresarial da imobiliária, com o caso de uso de anúncios (API de Marketing).</li>
@@ -77,7 +76,7 @@ const AAD={
   <p class="nota"><a href="${AD_DOC_META}" target="_blank" rel="noopener" style="color:inherit">Ver o passo a passo oficial da Meta</a>. A chave do Instagram gerada pelo login só do Instagram não lê anúncios: esta é outra chave.</p>
   <label class="campo">Chave de acesso<input name="chave" type="password" required autocomplete="off" spellcheck="false"></label>
   <label class="campo">Número da conta de anúncios, se você souber<input name="conta" inputmode="numeric" autocomplete="off" placeholder="Fica no Gerenciador de Anúncios"></label>
-  <p class="nota">A chave fica guardada só neste aparelho e vai direto para a Meta, pelo programa do sistema neste computador. Não passa por nenhum servidor nosso.</p>
+  <p class="nota">A chave fica cifrada neste computador e vai direto para a Meta, pelo programa do sistema neste computador. Não passa por nenhum servidor nosso.</p>
   <div class="linha"><button class="bt p">Conferir e guardar</button><button class="bt" type="button" data-a="fecha">Cancelar</button></div>`),
  adGoogle:()=>adForm('adGoogle',`<h2>Conectar o Google Ads</h2><p>Você faz isto uma vez. O Google pede que cada anunciante use o próprio projeto para ler a própria conta. É de graça, mas um dos passos depende de aprovação do Google.</p>
   <ol style="margin:0;padding-left:22px;display:grid;gap:10px;line-height:1.45"><li>Entre no <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener" style="color:inherit">console do Google Cloud</a> com a conta que já acessa o seu Google Ads, crie um projeto e, nele, um cliente do tipo <b>App para computador</b> (Desktop app). Copie o ID do cliente e a chave secreta.</li>
@@ -88,19 +87,20 @@ const AAD={
   <p class="nota"><a href="${AD_DOC_GOOGLE}" target="_blank" rel="noopener" style="color:inherit">Ver os níveis de acesso na documentação do Google</a>.</p>
   <label class="campo">ID do cliente<input name="id" required autocomplete="off" spellcheck="false" placeholder="termina em .apps.googleusercontent.com" value="${esc(LS.pega('ads.g.id'))}"></label>
   <label class="campo">Chave secreta do cliente<input name="segredo" type="password" required autocomplete="off" spellcheck="false"></label>
-  <p class="nota">Os dois dados e a autorização ficam guardados só neste aparelho e vão direto para o Google, pelo programa do sistema neste computador. Não passam por nenhum servidor nosso.</p>
+  <p class="nota">Os dois dados e a autorização ficam cifrados neste computador e vão direto para o Google, pelo programa do sistema neste computador. Não passam por nenhum servidor nosso.</p>
   <div class="linha"><button class="bt p">Entrar com o Google</button><button class="bt" type="button" data-a="fecha">Cancelar</button></div>`)};
 document.addEventListener('submit',async e=>{const f=e.target,t=f.dataset.f;if(t!=='adMeta'&&t!=='adGoogle')return;const d=Object.fromEntries(new FormData(f)),b=f.querySelector('button.p');if(b.disabled)return;b.disabled=true;adDiz('');
  try{if(t==='adMeta'){const chave=d.chave.trim(),conta=d.conta.replace(/\D/g,'');let contas;
    if(conta)contas=[{id:conta,nome:'',moeda:''}];else contas=(await adPede('meta/contas',{chave})).contas;
    if(!contas.length)throw Error('A chave funciona, mas não achei conta de anúncios ligada a ela. Preencha o número da conta e tente de novo.');
-   LS.poe('ads.meta.chave',chave);if(contas.length===1)adGuarda('meta',contas[0]);else adEscolhe('meta',contas);return}
-  const id=d.id.trim(),segredo=d.segredo.trim(),{estado,link}=await adPede('google/entrar',{id,segredo});window.open(link,'_blank','noopener');adDiz('Conclua a entrada na aba que acabou de abrir no seu navegador. Esta tela percebe sozinha quando terminar.');
+   const guarda=()=>conta?chaves({acao:'poe',itens:{'ads.meta.chave':chave}}):chaves({acao:'aceita'});f.chave.value='';if(contas.length===1){await guarda();adGuarda('meta',contas[0])}else adEscolhe('meta',contas,guarda);return}
+  const id=d.id.trim(),segredo=d.segredo.trim(),{estado,link}=await adPede('google/entrar',{id,segredo});if(!/^https?:\/\//.test(link))throw Error('Endereço de entrada inválido.');window.open(link,'_blank','noopener');adDiz('Conclua a entrada na aba que acabou de abrir no seu navegador. Esta tela percebe sozinha quando terminar.');
   for(let n=0;n<300;n++){await new Promise(r=>setTimeout(r,window.AD_ESPERA_TESTE||2000));if(!J.open||!f.isConnected)return;const r=await adPede('google/espera',{estado});if(!r.fim)continue;if(r.erro)throw Error(r.erro);
-   LS.poe('ads.g.id',id);LS.poe('ads.g.segredo',segredo);LS.poe('ads.g.renova',r.renova);adDiz('Entrada concluída. Buscando as suas contas.');const {contas}=await adPede('google/contas',adChaves('google'));
-   if(!contas.length)throw Error('A entrada deu certo, mas não achei conta do Google Ads nesta conta do Google.');if(contas.length===1)adGuarda('google',contas[0]);else adEscolhe('google',contas);return}
+   const guarda=()=>chaves({acao:'aceita'});f.segredo.value='';adDiz('Entrada concluída. Buscando as suas contas.');const {contas}=await adPede('google/contas',{});
+   if(!contas.length)throw Error('A entrada deu certo, mas não achei conta do Google Ads nesta conta do Google.');if(contas.length===1){await guarda();adGuarda('google',contas[0])}else adEscolhe('google',contas,guarda);return}
   throw Error('O prazo da entrada acabou. Tente de novo.')}
  catch(x){adDiz(x.message);b.disabled=false}});
+document.addEventListener('close',e=>{if(e.target?.id==='janela'&&!e.target.open&&AD.contas){AD.contas=null;chaves({acao:'solta'}).catch(()=>{})}},true);   // a chave de quem desistiu de escolher a conta não fica na memória
 document.addEventListener('change',e=>{if(e.target.dataset.adper!==undefined){S.ads.periodo=e.target.value;agendaSalva();render()}});
 // o valor de cada coluna aparece ao passar o mouse ou focar com o teclado
 const adMostra=e=>{const h=e.target.closest?.('[data-adt]'),g=h?.closest('.adgraf'),t=g?.querySelector('.adtip');for(const o of document.querySelectorAll('.adtip'))if(o!==t)o.hidden=true;if(!t)return;

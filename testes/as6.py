@@ -1,5 +1,6 @@
 # Roteiro de teste do Estúdio de marketing da imobiliária. Rode: python3 testes/as6.py
 # Precisa de Python com Playwright e do Chrome instalado.
+from entrada import ENTRADA, ABRE, espera
 import pathlib as _pl, tempfile as _tf, wave as _wv, math as _mt, struct as _st
 _RAIZ=str(_pl.Path(__file__).resolve().parent.parent)+"/"
 _SAIDA=_tf.mkdtemp(prefix="mkt-testes-")+"/"
@@ -13,20 +14,20 @@ R=D+"fonte/fotos/"
 ok=lambda n,c,x="":print(("ok   " if c else "FALHA")+" "+n,x if not c else "")
 sv=subprocess.Popen(["node","servidor.mjs"],cwd=D,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
 try:
-    time.sleep(1.2); est=json.load(urllib.request.urlopen("http://127.0.0.1:5191/estado")); print("estado",est)
+    espera(5191); est=json.load(urllib.request.urlopen("http://127.0.0.1:5191/estado")); print("estado",est)
     # pedido de fora (sem origem certa) é recusado
     try:
         q=urllib.request.Request("http://127.0.0.1:5191/ia",data=b'{"ia":"claude"}',headers={"content-type":"application/json","origin":"http://evil.example"}); urllib.request.urlopen(q); ok("pedido de outra origem recusado",False)
     except Exception as e: ok("pedido de outra origem recusado",'403' in str(e),str(e))
     with sync_playwright() as p:
         b=p.chromium.launch(channel="chrome",timeout=15000); er=[]
-        g=b.new_page(viewport={"width":1440,"height":900}); g.on("pageerror",lambda e:er.append(str(e))); g.goto("http://127.0.0.1:5191/?exemplo"); J=g.evaluate; w=lambda t=300:g.wait_for_timeout(t)
+        g=b.new_page(viewport={"width":1440,"height":900}); g.on("pageerror",lambda e:er.append(str(e))); g.goto("http://127.0.0.1:5191"+ABRE); J=g.evaluate; w=lambda t=300:g.wait_for_timeout(t)
         W=lambda e,timeout=30000: g.wait_for_function("() => ("+e+")",timeout=timeout)
         W("gPronto",timeout=8000); ok("aplicativo abre pelo programa local",J("temPonte()&&!!S.ia.ponte"))
         J("S.aba='ia';location.hash='ajustes'"); w()
         for k in ["claude","chatgpt"]:
             if not est[k]["assinatura"]: print("pulei",k,"(sem assinatura logada nesta máquina)"); continue
-            ok(f"{k}: conta encontrada neste computador",'Encontradas neste computador' in J("document.querySelector('#tela').innerText")); g.click(f".pl [data-a=iaAssina][data-k={k}]"); w(1500); g.click(f".pl-b[data-k={k}]"); w()
+            ok(f"{k}: conta encontrada neste computador",'Encontradas neste computador' in J("document.querySelector('#tela').innerText")); g.click(f".pl [data-a=iaAssina][data-k={k}]"); W(f"S.con.{k}"); w(); g.click(f".pl-b[data-k={k}]"); W("/Conectado pela assinatura/.test(document.querySelector('#tela').innerText)")
             ok(f"{k}: conectado pela assinatura",J(f"S.con.{k}&&S.ia.modo.{k}==='assinatura'") and 'Conectado pela assinatura' in J("document.querySelector('#tela').innerText"),J("document.querySelector('#tela').innerText")[:300])
             g.click(f"[data-a=iaTesta][data-k={k}]"); W(f"S.ia.teste.{k}&&!S.ia.teste.{k}.rodando",timeout=150000)
             t=J(f"S.ia.teste.{k}"); ok(f"{k}: pedido real pela assinatura",t.get("ok"),t); print("  ",t)

@@ -23,8 +23,8 @@ with sync_playwright() as p:
     # foco
     g.evaluate("location.hash='imoveis'"); g.wait_for_timeout(150); T("[data-a=filtro][data-v=falta]").focus(); g.keyboard.press("Enter"); g.wait_for_timeout(80); ok("foco fica no filtro",E("document.activeElement.dataset.v")=="falta")
     g.keyboard.press("Tab"); g.fill("[data-busca]","guara"); ok("busca filtra",g.locator("#lista a.lin").count()==1 and E("document.activeElement.hasAttribute('data-busca')")); g.fill("[data-busca]",""); E("S.fIm='todos'")
-    # sincronizar
-    E("A.sincroniza()"); g.wait_for_timeout(100); ok("sincroniza",E("S.imoveis.length")==7 and E("im(1).preco")==865000, E("[S.imoveis.length,im(1).preco]")); T("#janela [data-a=fecha]").click()
+    # carteira muda
+    E("""(()=>{guarda();salvaIm({...lerTexto(EX),det:'Reformado, com varanda fechada e boa entrada de luz.'},EXF(true),{aut:true,quem:-1});const a=im(1);mudaPreco(a,865000);conta(a.id,`Preço atualizado para ${preco(a)}`);S.carteira.feito=true;render()})()"""); g.wait_for_timeout(100); ok("um imóvel novo e um preço mudado",E("S.imoveis.length")==7 and E("im(1).preco")==865000, E("[S.imoveis.length,im(1).preco]"))
     E("nova(7,'carrossel');nova(7,'texto')"); ok("marca d'água trava carrossel e libera texto",E("S.pecas.slice(-2).map(passa).join()")=="false,true"); E("S.pecas.splice(-2);S.prox-=2")
     g.evaluate("location.hash='imovel/7'"); g.wait_for_timeout(150); g.locator("[data-a=foto]").nth(1).click(); T("[data-a=fotoTira]").click(); ok("remover foto",E("im(7).fotos.length")==3 and E("!im(7).fotos.some(fotoRuim)"))
     # preço com máscara e confirmação

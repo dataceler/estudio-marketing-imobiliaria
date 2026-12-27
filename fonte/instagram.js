@@ -1,6 +1,6 @@
 /* Conexão e publicação no Instagram, na conta da própria pessoa. Carrega depois de saida.js e antes de acoes.js; quem monta faz Object.assign(A,AIG).
    Não existe servidor nosso: a pessoa cria um aplicativo na Meta para a conta dela, gera a chave de acesso no painel e cola aqui.
-   A chave fica só no localStorage deste navegador (nunca em S, nunca na tela) e segue para a Meta pelo programa local, nas rotas /instagram/...
+   A chave fica no cofre do programa local, que é quem fala com a Meta (rotas /instagram/...). Esta página só a vê no instante em que a pessoa cola.
    Vídeo sai como Reels pelo envio direto do arquivo. Imagem não sai: a Meta só aceita imagem que já esteja num endereço público da internet.
    Documentação: developers.facebook.com/documentation/instagram-platform/content-publishing */
 const IG_DOC='https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started',IG_PAINEL='https://developers.facebook.com/apps';
@@ -9,14 +9,14 @@ const IG_ESPERAS=window.IG_ESPERAS_TESTE||[4,6,10,20,30,60,60,60,50];        // 
 const IG_TIPOS_ENVIO=['unificado','facebook'];                               // chaves com envio direto de vídeo documentado; a do login só do Instagram não tem (não confirmado com conta real)
 const IG={teste:null,ocupado:false,pend:null};                               // estado de tela; a chave não mora aqui
 const IG_CAMPOS=['chave','tipo','conta','usuario','desde','vencida'];
-const igCon=()=>LS.pega('ig.chave')?{tipo:LS.pega('ig.tipo'),conta:LS.pega('ig.conta'),usuario:LS.pega('ig.usuario'),desde:LS.pega('ig.desde'),vencida:!!LS.pega('ig.vencida')}:null;
+const igCon=()=>temChave('ig.chave')?{tipo:LS.pega('ig.tipo'),conta:LS.pega('ig.conta'),usuario:LS.pega('ig.usuario'),desde:LS.pega('ig.desde'),vencida:!!LS.pega('ig.vencida')}:null;
 const igErro=(m,tipo='')=>Object.assign(Error(m),{tipo});
-async function igPede(rota,dados={}){let r;try{r=await fetch('/instagram/'+rota,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({chave:LS.pega('ig.chave'),...dados})})}catch{throw igErro('O programa do sistema não respondeu. Abra o sistema pelo atalho "abrir" de novo.','ponte')}
- const j=await r.json().catch(()=>({}));if(!r.ok){if(j.tipo==='chave'&&!dados.chave&&LS.pega('ig.chave'))LS.poe('ig.vencida','1');throw igErro(j.erro||'O programa do sistema não respondeu.',j.tipo)}return j}
+async function igPede(rota,dados={}){let r;try{r=await pedeComCofre('/instagram/'+rota,dados)}catch{throw igErro('O programa do sistema não respondeu. Abra o sistema pelo atalho "abrir" de novo.','ponte')}
+ const j=r.j;if(!r.ok){if(j.tipo==='chave'&&!dados.chave&&temChave('ig.chave'))LS.poe('ig.vencida','1');throw igErro(j.erro||'O programa do sistema não respondeu.',j.tipo)}return j}
 const igBase64=b=>new Promise((ok,er)=>{const r=new FileReader();r.onload=()=>{const t=String(r.result);ok(t.slice(t.indexOf(',')+1))};r.onerror=()=>er(Error('Não deu para ler o vídeo neste aparelho.'));r.readAsDataURL(b)});
 const igData=d=>/^\d{4}-\d\d-\d\d$/.test(d)?d.split('-').reverse().join('/'):'';
-const igTemIA=p=>!!(p.f&&Array.isArray(p.f.fotos)&&p.f.fotos.some(f=>f&&f.ia))||!!(p.vid&&p.vid.mov==='ia');
-function igGuarda(chave,tipo,c){LS.poe('ig.chave',chave);LS.poe('ig.tipo',tipo);LS.poe('ig.conta',c.id);LS.poe('ig.usuario',c.usuario);LS.poe('ig.desde',new Date().toISOString().slice(0,10));LS.poe('ig.vencida','');IG.teste=null;IG.pend=null;if(J.open)J.close();avisa(`Instagram conectado em @${c.usuario}.`);render()}
+const igTemIA=p=>!!(p.f&&Array.isArray(p.f.fotos)&&p.f.fotos.some(f=>f&&(f.ia||f.c||(f.ci&&f.ci.length))))||!!(p.vid&&p.vid.mov==='ia');
+async function igGuarda(tipo,c){await chaves({acao:'aceita',mais:{'ig.tipo':tipo,'ig.conta':c.id,'ig.usuario':c.usuario,'ig.desde':new Date().toISOString().slice(0,10)}});LS.poe('ig.vencida','');IG.teste=null;IG.pend=null;if(J.open)J.close();avisa(`Instagram conectado em @${c.usuario}.`);render()}
 
 /* por que esta peça não sai direto daqui; '' quando sai */
 function igMotivo(p){const c=igCon();return p.fmt!=='video'?'imagem':!temPonte()?'ponte':!c?'conexao':c.vencida?'vencida':!IG_TIPOS_ENVIO.includes(c.tipo)?'tipo':typeof filmeReal==='function'&&!filmeReal(p)?'video':''}
@@ -53,14 +53,14 @@ const AIG={
   <li>Clique em <b>Gerar token</b>, copie a chave na hora, porque ela aparece uma vez só, e cole aqui embaixo.</li></ol>
   <p class="nota"><a href="${IG_DOC}" target="_blank" rel="noopener" style="color:inherit">Ver o passo a passo oficial da Meta</a>. A chave gerada pelo login do Facebook, com a conta ligada a uma Página, também serve.</p>
   <label class="campo">Chave de acesso<input name="chave" type="password" required autocomplete="off" spellcheck="false"></label>
-  <p class="nota">A chave fica guardada só neste navegador e vai direto para a Meta, pelo programa do sistema neste computador. Não passa por nenhum servidor nosso.</p><p class="nota" id="igErro" role="alert"></p>
+  <p class="nota">A chave fica cifrada neste computador e vai direto para a Meta, pelo programa do sistema. Não passa por nenhum servidor nosso.</p><p class="nota" id="igErro" role="alert"></p>
   <div class="linha"><button class="bt p">Conferir e guardar</button><button class="bt" type="button" data-a="fecha">Cancelar</button></div></form>`)},
- instaEscolhe:d=>{const x=IG.pend,c=x&&x.contas[+d.v];if(!c)return avisa('Cole a chave de novo.');igGuarda(x.chave,x.tipo,c)},
+ instaEscolhe:d=>{const x=IG.pend,c=x&&x.contas[+d.v];if(!c)return avisa('Cole a chave de novo.');igGuarda(x.tipo,c).catch(e=>avisa(e.message))},
  instaTesta:async()=>{const c=igCon();if(!c||(IG.teste&&IG.teste.rodando))return;const t0=Date.now();IG.teste={rodando:true};render();
   try{const r=await igPede('teste',{tipo:c.tipo,conta:c.conta});if(r.usuario)LS.poe('ig.usuario',r.usuario);LS.poe('ig.vencida','');
    IG.teste={ok:true,txt:`Respondeu em ${Math.round((Date.now()-t0)/100)/10} s: conta @${r.usuario||c.usuario}${r.usadas!=null?`, com ${r.usadas}${r.total?' de '+r.total:''} publicações por aplicativo nas últimas 24 horas`:''}.`}}
   catch(e){IG.teste={ok:false,txt:e.message}}render()},
- instaSai:()=>{IG_CAMPOS.forEach(k=>LS.poe('ig.'+k,''));IG.teste=null;IG.pend=null;avisa('Instagram desconectado. A chave foi apagada deste aparelho.');render()},
+ instaSai:()=>{IG_CAMPOS.forEach(k=>LS.poe('ig.'+k,''));if(S.auto)Object.assign(S.auto,{exec:[],recebeu:{},feitos:{},cont:{},posts:[]});IG.teste=null;IG.pend=null;avisa('Instagram desconectado. A chave e a lista de quem recebeu mensagem foram apagadas deste aparelho.');render()},
  /* abre a confirmação (ou explica por que não dá e oferece o caminho manual) */
  instaPublica:d=>{const p=pc(+d.id);if(!p)return avisa('Não encontrei esta peça. Atualize a página e tente de novo.');if(p.fmt==='texto'||p.st!=='aprovada')return avisa('Só peça aprovada vai para o Instagram.');
   const m=igMotivo(p);if(m)return igManual(p,m);if(typeof velha==='function'&&velha(p))return avisa('Esta peça está com dado antigo do imóvel. Refaça a peça antes de publicar.');if(IG.ocupado)return avisa('Já tem uma publicação em andamento. Espere terminar.');
@@ -87,8 +87,8 @@ const AIG={
 };
 /* a chave colada: confere na Meta de quem ela é e só então guarda */
 document.addEventListener('submit',async e=>{const f=e.target;if(!f||!f.dataset||f.dataset.f!=='instaChave')return;e.preventDefault();const ch=f.chave.value.trim(),b=f.querySelector('button'),er=f.querySelector('#igErro');b.disabled=true;b.textContent='Conferindo';er.textContent='';
- try{const r=await igPede('conta',{chave:ch});f.chave.value='';if(!r.contas||!r.contas.length)throw Error('Não achei conta do Instagram ligada a esta chave.');
-  if(r.contas.length>1){IG.pend={chave:ch,tipo:r.tipo,contas:r.contas};return abre(`<div class="cor"><h2>Qual conta?</h2><p>Esta chave alcança mais de uma conta do Instagram. Escolha em qual o sistema publica.</p><div class="linha">${r.contas.map((c,n)=>`<button class="bt" data-a="instaEscolhe" data-v="${n}">@${esc(c.usuario)}</button>`).join('')}</div><div class="linha"><button class="bt" data-a="fecha">Cancelar</button></div></div>`)}
-  igGuarda(ch,r.tipo,r.contas[0])}
+ try{f.chave.value='';const r=await igPede('conta',{chave:ch});if(!r.contas||!r.contas.length)throw Error('Não achei conta do Instagram ligada a esta chave.');
+  if(r.contas.length>1){IG.pend={tipo:r.tipo,contas:r.contas};return abre(`<div class="cor"><h2>Qual conta?</h2><p>Esta chave alcança mais de uma conta do Instagram. Escolha em qual o sistema publica.</p><div class="linha">${r.contas.map((c,n)=>`<button class="bt" data-a="instaEscolhe" data-v="${n}">@${esc(c.usuario)}</button>`).join('')}</div><div class="linha"><button class="bt" data-a="fecha">Cancelar</button></div></div>`)}
+  await igGuarda(r.tipo,r.contas[0])}
  catch(x){er.textContent=x.message;b.disabled=false;b.textContent='Conferir e guardar';f.chave.focus()}},true);
-document.addEventListener('close',e=>{if(e.target&&e.target.id==='janela')IG.pend=null},true);
+document.addEventListener('close',e=>{if(e.target&&e.target.id==='janela'&&IG.pend){IG.pend=null;chaves({acao:'solta'}).catch(()=>{})}},true);

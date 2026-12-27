@@ -2,6 +2,7 @@
 # Baixar a cópia própria do programa oficial sem Node nem npm: o estúdio pergunta a versão ao registro, baixa o pacote,
 # confere a assinatura de conteúdo e só então põe o programa no lugar.
 # Usa um registro de mentira nesta máquina, com programas de mentira: não baixa nada de fora e não mexe na sua conta.
+from entrada import ENTRADA, ABRE, espera
 import pathlib as _pl, tempfile as _tf, os, io, shutil, subprocess, time, json, tarfile, hashlib, base64, platform, threading, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 _RAIZ=str(_pl.Path(__file__).resolve().parent.parent)+"/"
@@ -38,7 +39,7 @@ class Reg(BaseHTTPRequestHandler):
         self.send_response(200); self.send_header("content-length",str(len(corpo))); self.end_headers(); self.wfile.write(corpo)
 reg=ThreadingHTTPServer(("127.0.0.1",REG_PORTA),Reg); threading.Thread(target=reg.serve_forever,daemon=True).start()
 
-amb={"HOME":CASA,"PATH":"/usr/bin:/bin","PORTA":PORTA,"MKT_DADOS":DADOS,"MKT_REGISTRO":REG}
+amb={"HOME":CASA,"PATH":"/usr/bin:/bin","PORTA":PORTA,"MKT_ENTRADA":ENTRADA,"MKT_DADOS":DADOS,"MKT_REGISTRO":REG}
 falhas=[]
 def ok(n,c,x=""):
     print(("ok   " if c else "FALHA")+" "+n,x if not c else "")
@@ -54,7 +55,7 @@ def baixa(ia):
 P=DADOS+"programas/"
 sv=subprocess.Popen([shutil.which("node"),_RAIZ+"servidor.mjs"],cwd=_RAIZ,env=amb,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
 try:
-    time.sleep(1.2); e=est(); ok("1 computador limpo: nenhum programa",not e["claude"]["instalado"] and not e["chatgpt"]["instalado"],e)
+    espera(PORTA); e=est(); ok("1 computador limpo: nenhum programa",not e["claude"]["instalado"] and not e["chatgpt"]["instalado"],e)
     modo["fora"]=True; e=baixa("claude"); ok("2 registro fora do ar: avisa e não deixa resto",not e["instalado"] and "Não deu para baixar" in (e["erroBaixa"] or "") and not os.path.exists(P+"claude") and not os.path.exists(P+".baixando-claude"),e)
     modo["fora"]=False; modo["sri"]="errado"; e=baixa("claude")
     ok("3 pacote que não confere com a assinatura não é instalado",not e["instalado"] and "Não deu para baixar" in (e["erroBaixa"] or "") and not os.path.exists(P+"claude") and not os.path.exists(P+".baixando-claude"),(e,os.listdir(P) if os.path.exists(P) else None))

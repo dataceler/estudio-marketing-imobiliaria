@@ -13,7 +13,7 @@ ok=lambda n,c,x="":print(("ok   " if c else "FALHA")+" "+n,x if not c else "")
 with sync_playwright() as p:
     b=p.chromium.launch(channel="chrome",timeout=15000); er=[]
     g=b.new_page(viewport={"width":1440,"height":1000}); g.on("pageerror",lambda e:er.append(str(e))); g.goto(U+"#ajustes"); J=g.evaluate; w=lambda t=350:g.wait_for_timeout(t)
-    g.wait_for_function("gPronto",timeout=8000); J("S.aba='ia';render()"); w()
+    g.wait_for_function("()=>gPronto",timeout=8000); J("S.aba='ia';render()"); w()
     ok("cartão do Instagram em Ajustes",'Instagram' in J("document.querySelector('#tela').innerText") and J("typeof AIG==='object'&&A.instaPublica===AIG.instaPublica"))
     g.screenshot(path=O+"ig6-ajustes.png",full_page=True)
     J("(()=>{S.pecas.filter(p=>p.im===1).forEach(p=>{p.st='aprovada'});S.fMat='aprovada';location.hash='material'})()"); w(500)

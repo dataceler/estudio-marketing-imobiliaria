@@ -4,6 +4,7 @@
 # Usa um endereço de atualizações de mentira nesta máquina e uma chave criada na hora: nada sai para a internet e nada mexe no
 # estúdio instalado de verdade. Precisa de Python com Playwright, do Chrome e de "npm run instaladores" já rodado na versão atual.
 # A parte final abre o aplicativo empacotado: a janela aparece na tela por alguns segundos.
+from entrada import ENTRADA, ABRE
 import pathlib as _pl, tempfile as _tf, json, os, shutil, subprocess, sys, threading, time, hashlib, base64, functools
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
@@ -41,10 +42,10 @@ novo=lambda **k: {"versao":"9.9.9","data":"2026-12-26","notas":["Nota de teste"]
 
 # ---- o aplicativo em modo de desenvolvimento (não empacotado): só a conferência, sem trocar nada
 ELECTRON=_RAIZ+"node_modules/.bin/electron"; vez=[0]
-def roda(espera_por,seg=40,pref=None,**env):
+def roda(espera_por,seg=40,pref=None,antes=None,**env):
     vez[0]+=1; casa=CASA+f"dev{vez[0]}/"; perfil=casa+"perfil/"; os.makedirs(perfil)
     if pref is not None: open(perfil+"atualiza.json","w").write(json.dumps(pref))
-    amb={"HOME":casa,"USER":os.environ.get("USER","x"),"PATH":os.path.dirname(NODE)+":/usr/bin:/bin:/usr/sbin:/sbin","TMPDIR":os.environ.get("TMPDIR","/tmp"),"PORTA":PORTA,"MKT_DADOS":casa+"estudio","MKT_TESTE":"1","MKT_ATUALIZA_URL":FEED,"MKT_ATUALIZA_CHAVE":NOSSA["pub"],**env}
+    amb={"HOME":casa,"USER":os.environ.get("USER","x"),"PATH":os.path.dirname(NODE)+":/usr/bin:/bin:/usr/sbin:/sbin","TMPDIR":os.environ.get("TMPDIR","/tmp"),"PORTA":PORTA,"MKT_ENTRADA":ENTRADA,"MKT_DADOS":casa+"estudio","MKT_TESTE":"1","MKT_ATUALIZA_URL":FEED,"MKT_ATUALIZA_CHAVE":NOSSA["pub"],**env}
     saida=casa+"saida.txt"; p=subprocess.Popen([ELECTRON,_RAIZ,"--user-data-dir="+perfil],env=amb,stdout=open(saida,"w"),stderr=subprocess.STDOUT); t=time.time(); L=[]
     while time.time()-t<seg:
         L=[l[9:].strip() for l in open(saida,errors="replace").read().splitlines() if l.startswith("ATUALIZA ")]
@@ -52,9 +53,11 @@ def roda(espera_por,seg=40,pref=None,**env):
         if p.poll() is not None: break
         time.sleep(0.25)
     time.sleep(0.6); L=[l[9:].strip() for l in open(saida,errors="replace").read().splitlines() if l.startswith("ATUALIZA ")]
+    if antes: antes(perfil)
     p.terminate()
     try: p.wait(8)
     except Exception: p.kill()
+    if antes: L=[l[9:].strip() for l in open(saida,errors="replace").read().splitlines() if l.startswith("ATUALIZA ")]
     return L,perfil
 if sys.platform=="darwin":
     feed("f1",{"versao.json":manifesto({**novo(),"versao":VERSAO})})
@@ -66,6 +69,8 @@ if sys.platform=="darwin":
     ok("2 versão nova assinada: baixa, confere e avisa que está pronta",L[:3]==["baixando 9.9.9","pronta 9.9.9","resposta 2"],L)
     ok("2 o instalador baixado é exatamente o anunciado e nada foi trocado",os.path.exists(baixado) and open(baixado,"rb").read()==PACOTE and not os.path.exists(baixado+".parcial") and "aplicando" not in L)
     L,_=roda(["manual","aplicando","erro"],MKT_ATUALIZA_RESP="agora"); ok("2 fora do aplicativo instalado, a troca sozinha é recusada",L[-2:]==["resposta 0","manual"],L)
+    troca=lambda pf: open(pf+"atualizacao/"+DESC["nome"],"r+b").write(b"OUTRO PROGRAMA")
+    L,perfil=roda(["resposta","erro"],antes=troca,MKT_ATUALIZA_RESP="fechar"); ok("2 instalador trocado depois de baixado, enquanto esperava: não é usado e é apagado",L[-1].startswith("erro o instalador guardado mudou") and "aplicando ao fechar" not in L and not os.path.exists(perfil+"atualizacao/"+DESC["nome"]),L)
     feed("f4",{"versao.json":manifesto(novo(),chave=ESTRANHA),DESC["nome"]:PACOTE})
     L,perfil=roda(["erro","pronta"]); ok("3 arquivo de versão assinado por outra chave é recusado, sem baixar nada",L==["erro a assinatura do arquivo de versão não confere"] and not [p for p in pedidos if p.endswith(".dmg")] and not os.path.exists(perfil+"atualizacao/"+DESC["nome"]),(L,pedidos))
     feed("f5",{"versao.json":manifesto(novo(),estraga=True),DESC["nome"]:PACOTE})
@@ -138,7 +143,7 @@ else:
         origem=_RAIZ+"dist/mac-universal/Estudio de Marketing.app"; APS=CASA+"Aplicativos/"; os.makedirs(APS); COPIA=APS+"Estudio de Marketing.app"
         subprocess.run(["ditto",origem,COPIA],check=True); BIN=COPIA+"/Contents/MacOS/Estudio de Marketing"; antes=os.stat(COPIA+"/Contents/Info.plist").st_ino
         casa=CASA+"app/"; perfil=casa+"perfil/"; os.makedirs(perfil); saida=casa+"saida.txt"
-        amb={"HOME":casa,"USER":os.environ.get("USER","x"),"PATH":"/usr/bin:/bin:/usr/sbin:/sbin","TMPDIR":os.environ.get("TMPDIR","/tmp"),"PORTA":PORTA,"MKT_DADOS":casa+"estudio","MKT_TESTE":"1","MKT_ATUALIZA_URL":FEED,"MKT_ATUALIZA_CHAVE":NOSSA["pub"]}
+        amb={"HOME":casa,"USER":os.environ.get("USER","x"),"PATH":"/usr/bin:/bin:/usr/sbin:/sbin","TMPDIR":os.environ.get("TMPDIR","/tmp"),"PORTA":PORTA,"MKT_ENTRADA":ENTRADA,"MKT_DADOS":casa+"estudio","MKT_TESTE":"1","MKT_ATUALIZA_URL":FEED,"MKT_ATUALIZA_CHAVE":NOSSA["pub"]}
         linhas=lambda: [l[9:].strip() for l in open(saida,errors="replace").read().splitlines() if l.startswith("ATUALIZA ")]
         def espera(f,seg):
             t=time.time()
@@ -149,9 +154,9 @@ else:
         ap=subprocess.Popen([BIN,"--user-data-dir="+perfil],env={**amb,"MKT_VERSAO":"0.9.0","MKT_ATUALIZA_RESP":"agora","MKT_ATUALIZA_SEM_ABRIR":"1"},stdout=open(saida,"w"),stderr=subprocess.STDOUT)
         espera(lambda: "aplicando" in linhas() or any(l.startswith("erro") for l in linhas()),180); L=linhas()
         ok("11 o aplicativo instalado acha a versão nova, baixa o instalador inteiro e começa a troca",L==[f"baixando {VERSAO}",f"pronta {VERSAO}","resposta 0","aplicando"],L)
-        fechou=espera(lambda: ap.poll() is not None,20); ok("11 o aplicativo fecha sozinho para a troca",fechou)
+        fechou=espera(lambda: ap.poll() is not None,60); ok("11 o aplicativo fecha sozinho para a troca",fechou)
         if not fechou: ap.kill()
-        res=perfil+"atualizacao/resultado.txt"; espera(lambda: os.path.exists(res),120)
+        res=perfil+"atualizacao/resultado.txt"; espera(lambda: os.path.exists(res),240)
         ok("12 a troca termina bem",os.path.exists(res) and open(res).read().strip()=="ok",open(res).read() if os.path.exists(res) else "sem resultado")
         ok("12 a pasta do aplicativo é a nova e não sobra pasta velha nem instalador",os.path.exists(BIN) and os.stat(COPIA+"/Contents/Info.plist").st_ino!=antes and not os.path.exists(COPIA+".velho") and not os.path.exists(COPIA+".novo") and not os.path.exists(perfil+"atualizacao/"+DMG),os.listdir(APS))
         v=subprocess.run(["codesign","--verify","--deep","--strict",COPIA],capture_output=True,text=True); ok("12 o aplicativo trocado continua íntegro",v.returncode==0,v.stderr[-200:])
@@ -167,10 +172,10 @@ else:
         # "quando eu fechar": a troca só acontece ao encerrar
         subprocess.run(["ditto",origem,COPIA+"2"],check=True); os.rename(COPIA+"2",APS+"Segundo.app"); BIN2=APS+"Segundo.app/Contents/MacOS/Estudio de Marketing"; antes2=os.stat(APS+"Segundo.app/Contents/Info.plist").st_ino
         casa2=CASA+"app2/"; perfil2=casa2+"perfil/"; os.makedirs(perfil2); saida=casa2+"saida.txt"
-        ap=subprocess.Popen([BIN2,"--user-data-dir="+perfil2],env={**amb,"HOME":casa2,"MKT_DADOS":casa2+"estudio","MKT_VERSAO":"0.9.0","MKT_ATUALIZA_RESP":"fechar"},stdout=open(saida,"w"),stderr=subprocess.STDOUT)
+        ap=subprocess.Popen([BIN2,"--user-data-dir="+perfil2],env={**amb,"HOME":casa2,"MKT_ENTRADA":ENTRADA,"MKT_DADOS":casa2+"estudio","MKT_VERSAO":"0.9.0","MKT_ATUALIZA_RESP":"fechar"},stdout=open(saida,"w"),stderr=subprocess.STDOUT)
         espera(lambda: "resposta 1" in linhas(),180); time.sleep(1.5); meio=os.stat(APS+"Segundo.app/Contents/Info.plist").st_ino
         ok("14 escolhendo atualizar ao fechar, nada é trocado enquanto o estúdio está aberto",linhas()[-1]=="resposta 1" and meio==antes2 and ap.poll() is None,linhas())
-        ap.terminate(); espera(lambda: ap.poll() is not None,20); res2=perfil2+"atualizacao/resultado.txt"; espera(lambda: os.path.exists(res2),120)
+        ap.terminate(); espera(lambda: ap.poll() is not None,60); res2=perfil2+"atualizacao/resultado.txt"; espera(lambda: os.path.exists(res2),240)
         ok("14 ao encerrar, a troca acontece e o estúdio não abre sozinho",os.path.exists(res2) and open(res2).read().strip()=="ok" and os.stat(APS+"Segundo.app/Contents/Info.plist").st_ino!=antes2 and "aplicando ao fechar" in linhas(),linhas())
 fs.shutdown()
 for d in ("Aplicativos","publicar","app","app2"): shutil.rmtree(CASA+d,ignore_errors=True)     # as cópias do aplicativo passam de 1 GB

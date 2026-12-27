@@ -2,7 +2,8 @@
 # O aplicativo instalado de verdade (o que sai de "npm run mac"), aberto como pelo ícone: sem terminal e com o PATH curto do sistema.
 # Usa programas de mentira e pastas temporárias: não mexe na sua conta, não abre o navegador e não grava na sua pasta Downloads.
 # Precisa de Python com Playwright. A janela do aplicativo aparece na tela durante o teste.
-import pathlib as _pl, tempfile as _tf, os, sys, signal, shutil, subprocess, time, json, urllib.request
+from entrada import ENTRADA, ABRE
+import pathlib as _pl, tempfile as _tf, os, sys, signal, shutil, subprocess, time, json, urllib.request, urllib.error
 from playwright.sync_api import sync_playwright
 _RAIZ=str(_pl.Path(__file__).resolve().parent.parent)+"/"
 APP=sys.argv[1] if len(sys.argv)>1 else _RAIZ+"dist/mac-universal/Estudio de Marketing.app/Contents/MacOS/Estudio de Marketing"
@@ -12,7 +13,7 @@ os.makedirs(CASA+".local/bin"); open(CASA+".local/bin/claude","w").write(FALSO%"
 # o Codex de mentira fica numa pasta que só o terminal da pessoa conhece (posta no PATH pelo arquivo de configuração do terminal)
 os.makedirs(CASA+"ferramentas"); open(CASA+"ferramentas/codex","w").write(FALSO%"codex-cli 6.6.6"); os.chmod(CASA+"ferramentas/codex",0o755)
 open(CASA+".zshrc","w").write('export PATH="$HOME/ferramentas:$PATH"\n')
-amb={"HOME":CASA,"USER":os.environ.get("USER","x"),"PATH":"/usr/bin:/bin:/usr/sbin:/sbin","SHELL":"/bin/zsh","TMPDIR":os.environ.get("TMPDIR","/tmp"),"PORTA":PORTA,"MKT_DADOS":CASA+"estudio","MKT_TESTE":"1","MKT_DOWNLOADS":BAIXA}
+amb={"HOME":CASA,"USER":os.environ.get("USER","x"),"PATH":"/usr/bin:/bin:/usr/sbin:/sbin","SHELL":"/bin/zsh","TMPDIR":os.environ.get("TMPDIR","/tmp"),"PORTA":PORTA,"MKT_ENTRADA":ENTRADA,"MKT_DADOS":CASA+"estudio","MKT_TESTE":"1","MKT_DOWNLOADS":BAIXA}
 SAIDA=CASA+"saida.txt"
 def liga(): return subprocess.Popen([APP,"--remote-debugging-port="+CDP,"--user-data-dir="+CASA+"perfil"],env=amb,stdout=open(SAIDA,"a"),stderr=subprocess.STDOUT)
 def espera(f,seg=20):
@@ -48,6 +49,14 @@ try:
         e=J("fetch('/estado').then(r=>r.json())")
         ok("5 acha o programa oficial instalado na pasta da pessoa",e["claude"]["instalado"] and e["claude"]["versao"]=="7.7.7" and e["claude"]["origem"]=="computador" and e["claude"]["contas"][0]["conta"]=="dona@imobiliaria.example",e["claude"])
         ok("5 aberto pelo ícone, acha também o programa que só o terminal da pessoa conhece",e["chatgpt"]["instalado"] and e["chatgpt"]["versao"]=="6.6.6",e["chatgpt"])
+        # segurança do aplicativo instalado
+        cab={"x-estudio-entrada":"a"*43}
+        def recusa(c):
+            try: urllib.request.urlopen(urllib.request.Request(U+"/estado",headers=c)); return False
+            except urllib.error.HTTPError as x: return x.code==403
+        ok("5b outro programa do computador não fala com o estúdio aberto",recusa(cab))
+        J("(async()=>{LS.poe('ig.chave','CHAVEDOAPP-0123456789-MENTIRA');LS.poe('chave.claude','sk-ant-CHAVEDOAPP-7788');await cFila})()"); arq=CASA+"estudio/chaves.cofre"
+        ok("5c a chave de acesso vai para o cofre do computador, cifrada, e a página não a lê",J("LS.pega('ig.chave')===''&&temChave('ig.chave')&&COFRE.app&&COFRE.on&&!localStorage.getItem('mkt.ig.chave')&&!localStorage.getItem('mkt.cofre')") and os.path.exists(arq) and b"CHAVEDOAPP" not in open(arq,"rb").read() and (os.stat(arq).st_mode&0o777)==0o600,J("[COFRE.app,COFRE.on]"))
         n=len(alvos()); J("window.open('https://wa.me/5561999990000?text=oi','_blank','noopener')"); time.sleep(0.8)
         ok("6 link de fora não abre janela dentro do aplicativo: vai para o navegador",len(alvos())==n and "ABRIRIA https://wa.me/5561999990000" in open(SAIDA).read(),open(SAIDA).read()[-300:])
         J("setTimeout(()=>{location.href='https://example.com/'},50)"); time.sleep(1.2)
@@ -71,7 +80,12 @@ try:
     ap=liga()
     with sync_playwright() as p:
         espera(lambda: [t for t in alvos() if t["url"].startswith(U)]); b=p.chromium.connect_over_cdp(f"http://127.0.0.1:{CDP}"); g=b.contexts[0].pages[0]; espera(lambda: g.evaluate("typeof gPronto!=='undefined'&&gPronto"))
-        ok("11 o que a pessoa fez continua lá quando abre de novo",g.evaluate("S.marca.nome")=="Imobiliária do Teste",g.evaluate("S.marca.nome")); b.close()
+        ok("11 o que a pessoa fez continua lá quando abre de novo",g.evaluate("S.marca.nome")=="Imobiliária do Teste",g.evaluate("S.marca.nome")); ok("11 e a chave guardada no cofre também",g.evaluate("temChave('ig.chave')&&COFRE.fim.claude==='7788'&&LS.pega('ig.chave')===''")); b.close()
+    ap.terminate(); ap.wait(timeout=15); real={k:v for k,v in amb.items() if k!="MKT_TESTE"}
+    # sem o modo de teste, o aplicativo instalado não abre com a porta de depuração nem vira um interpretador para outro programa
+    d=subprocess.run([APP,"--remote-debugging-port=9399","--user-data-dir="+CASA+"perfil2"],env=real,capture_output=True,timeout=25); ok("12 com a porta de depuração ligada, o aplicativo instalado não abre",d.returncode==1,d.returncode)
+    f=subprocess.run(["npx","@electron/fuses","read","--app",APP.split("/Contents/")[0]],cwd=_RAIZ,capture_output=True,text=True).stdout
+    ok("12 travas do aplicativo: não vira interpretador, não aceita opções de fora e só roda o pacote conferido",all(x in f for x in ("RunAsNode is Disabled","EnableNodeOptionsEnvironmentVariable is Disabled","EnableNodeCliInspectArguments is Disabled","EnableEmbeddedAsarIntegrityValidation is Enabled","OnlyLoadAppFromAsar is Enabled")),f)
 finally:
     try: ap.terminate(); ap.wait(timeout=15)
     except Exception: ap.kill()

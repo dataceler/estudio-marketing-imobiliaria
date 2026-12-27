@@ -3,6 +3,7 @@
 # correspondência, teto por clique e várias cidades; e, nas duas, abrir uma campanha que já existe, ver a análise do anúncio e editar.
 # Usa uma Meta e um Google de mentira nesta máquina, que guardam o que recebem e devolvem na leitura: nenhuma campanha de verdade é tocada.
 # Precisa de Python com Playwright e do Chrome instalado.
+from entrada import ENTRADA, ABRE, espera
 import pathlib as _pl, tempfile as _tf, os, shutil, subprocess, time, json, threading, urllib.parse, urllib.request, urllib.error, re, copy
 from datetime import date, timedelta, datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -99,7 +100,7 @@ class Fora(BaseHTTPRequestHandler):
         self.manda(404,{"error":{"message":"não existe","code":100}})
     def do_DELETE(self): M["p"].append({"m":"DELETE","c":self.path}); self.manda(200,{"success":True})
 fora=ThreadingHTTPServer(("127.0.0.1",FORA_PORTA),Fora); threading.Thread(target=fora.serve_forever,daemon=True).start()
-amb={"HOME":CASA,"PATH":os.path.dirname(shutil.which("node"))+":/usr/bin:/bin","PORTA":PORTA,"MKT_DADOS":CASA+"estudio","IG_GRAFO":FORA,"IG_ENVIO":FORA,"GG_TOKEN":FORA+"/google/token","GG_ADS":FORA,"MT_ESPERAS":"0.2,0.2"}
+amb={"HOME":CASA,"PATH":os.path.dirname(shutil.which("node"))+":/usr/bin:/bin","PORTA":PORTA,"MKT_ENTRADA":ENTRADA,"MKT_DADOS":CASA+"estudio","IG_GRAFO":FORA,"IG_ENVIO":FORA,"GG_TOKEN":FORA+"/google/token","GG_ADS":FORA,"MT_ESPERAS":"0.2,0.2"}
 falhas=[]
 def ok(n,c,x=""):
     print(("ok   " if c else "FALHA")+" "+n,x if not c else "")
@@ -112,7 +113,7 @@ BASE={"chave":CHAVE,"conta":CONTA,"nome":"Teste","pagina":PAG,"destino":"link","
 GB={"id":GID,"segredo":GSEG,"renova":RENOVA,"conta":GC}
 sv=subprocess.Popen(["node",_RAIZ+"servidor.mjs"],cwd=_RAIZ,env=amb,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
 try:
-    time.sleep(1.2); n0=len(M["camp"])
+    espera(PORTA); n0=len(M["camp"])
     for nome,muda in [("seis cidades",{"cidades":[{"key":str(100000+k),"nome":"x"} for k in range(6)]}),("cidade repetida",{"cidades":[{"key":"269969","nome":"a"},{"key":"269969","nome":"b"}]}),("interesse inválido",{"interesses":[{"id":"abc","nome":"x"}]}),("nove interesses",{"interesses":[{"id":str(600000+k),"nome":"x"} for k in range(9)]}),("cadastro sem formulário",{"destino":"cadastros"})]:
         st,j=pede("/anuncios/meta/cria",{**BASE,**muda}); ok("0 Meta recusa "+nome,st==400,(st,j))
     ok("0 nenhuma recusa chegou a criar nada na Meta",len(M["camp"])==n0)
@@ -121,7 +122,7 @@ try:
     alc=a["id"]
     with sync_playwright() as p:
         b=p.chromium.launch(channel="chrome",timeout=15000); er=[]
-        g=b.new_page(viewport={"width":1440,"height":900}); g.on("pageerror",lambda x:er.append(str(x))); g.goto(U+"/?exemplo"); J=g.evaluate; w=lambda t=300:g.wait_for_timeout(t)
+        g=b.new_page(viewport={"width":1440,"height":900}); g.on("pageerror",lambda x:er.append(str(x))); g.goto(U+ABRE); J=g.evaluate; w=lambda t=300:g.wait_for_timeout(t)
         tela=lambda:J("document.querySelector('#tela').innerText"); res=lambda:J("document.querySelector('#cpres').innerText")
         def W(e,timeout=10000):
             fim=time.time()+timeout/1000

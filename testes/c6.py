@@ -20,7 +20,7 @@ def grava(J,sel,nome):
 with sync_playwright() as p:
     b=p.chromium.launch(channel="chrome",timeout=15000,args=["--autoplay-policy=no-user-gesture-required"]); er=[]
     g=b.new_page(viewport={"width":1440,"height":900}); g.on("pageerror",lambda e:er.append(str(e))); g.goto(U); J=g.evaluate; w=lambda t=300:g.wait_for_timeout(t)
-    g.wait_for_function("gPronto",timeout=8000); ok("navegador grava vídeo",J("filmeSuporta()"))
+    g.wait_for_function("()=>gPronto",timeout=8000); ok("navegador grava vídeo",J("filmeSuporta()"))
     J("location.hash='video'"); w(); ok("0 sem trilha, a tela pede para escolher",J("!S.trilha&&!!document.querySelector('[data-a=trilha]')") and 'sai sem som' in J("document.querySelector('#tela').innerText"))
     g.set_input_files("#arqsT",_trilha()); w(500); ok("0 trilha da pessoa guardada",J("!!S.trilha&&S.trilha.startsWith('blob:')") and J("!!document.querySelector('[data-vid=mus]')"))
     J("location.hash='revisar'"); w(); vid=J("S.pecas.find(p=>p.fmt==='video').id"); J(f"S.rev={vid};render()"); w()
@@ -32,11 +32,11 @@ with sync_playwright() as p:
     ok("1 duração perto de 15 s",12<=dur<=17 or dur==0,dur)
     ok("1 volta na mesma peça sem gravar de novo",J("(render(),!!document.querySelector('#pv video'))"))
     # outro imóvel, outra ordem, com a marca nas fotos
-    J("Object.assign(S.fer,{org:'im',im:2,n:0});location.hash='fotos'"); w(600); g.click(".topo [data-a=ferUsa]"); g.wait_for_function("!S.fer.ocupado",timeout=15000); w()
+    J("Object.assign(S.fer,{org:'im',im:2,n:0});location.hash='fotos'"); w(600); g.click(".topo [data-a=ferUsa]"); g.wait_for_function("()=>!S.fer.ocupado",timeout=15000); w()
     J("location.hash='video'"); w(); J("S.criar.im=2;S.criar.vid.ord=null;render()"); w(); c0=J("[...document.querySelectorAll('.cam li b')].map(x=>x.textContent)"); g.click(".cam li:first-child [data-v='1']"); w(); c1=J("[...document.querySelectorAll('.cam li b')].map(x=>x.textContent)")
     ok("2 ordem mudada pela pessoa",c0!=c1 and len(c1)==4,[c0,c1]); g.click("#pv .tocar"); g.wait_for_selector("#pv video",timeout=60000); w(500); tipo,pr=grava(J,"#pv video","c6-im2")
     dur=float(pr.get("format",{}).get("duration",0) or 0); print("  ",tipo,dur); ok("2 vídeo de outro imóvel na ordem nova",len(pr.get("streams",[]))>=1)
-    n0=J("S.pecas.length"); g.click(".topo [data-a=gerar]"); g.wait_for_function("location.hash==='#revisar'",timeout=15000); w()
+    n0=J("S.pecas.length"); g.click(".topo [data-a=gerar]"); g.wait_for_function("()=>location.hash==='#revisar'",timeout=15000); w()
     ok("2 a peça criada reaproveita o vídeo já gravado",J("!!document.querySelector('#pv video')||!!document.querySelector('#pv .tocar')"),J("document.querySelector('#pv').innerHTML.slice(0,200)"))
     print("  reaproveitou:",J("!!document.querySelector('#pv video')"))
     # modo IA de vídeo e cartões continuam com a prévia antiga

@@ -2,13 +2,13 @@
 # A IA escolhe a capa e a ordem das fotos do vídeo: o pedido que sai, o que a tela faz com a resposta, a capa no vídeo gravado
 # e a capa do Reels na publicação. Usa uma IA e uma Meta de mentira nesta máquina: nada sai para as contas de verdade.
 # Precisa de Python com Playwright e do Chrome instalado. O trecho do vídeo grava de verdade e leva uns vinte segundos.
+from entrada import ENTRADA, ABRE, com_ia
 import pathlib as _pl, tempfile as _tf, json, os, shutil, subprocess, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
 _RAIZ=str(_pl.Path(__file__).resolve().parent.parent)+"/"
 _SAIDA=_tf.mkdtemp(prefix="mkt-testes-")+"/"
 CASA=_tf.mkdtemp(prefix="mkt-casa-")+"/"; PORTA="5184"; SV=f"http://127.0.0.1:{PORTA}"; META_PORTA=5185; META=f"http://127.0.0.1:{META_PORTA}"
-U="file://"+_RAIZ+"estudio.html?exemplo"
 falhas=[0]
 def ok(n,c,x=""):
     print(("ok   " if c else "FALHA")+" "+n,x if not c else "")
@@ -21,9 +21,10 @@ def anth(route,req):
     b=json.loads(req.post_data); ped.append(b)
     if prox["r"]=="ERRO": return route.fulfill(status=429,headers=h,body=json.dumps({"type":"error","error":{"type":"rate_limit_error","message":"rate"}}))
     route.fulfill(status=200,headers=h,body=json.dumps({"stop_reason":"end_turn","content":[{"type":"text","text":json.dumps(prox["r"])}]}))
+U=com_ia(5162,anth=anth)
 with sync_playwright() as p:
     b=p.chromium.launch(channel="chrome",timeout=15000); er=[]
-    cx=b.new_context(viewport={"width":1440,"height":900}); cx.route("https://api.anthropic.com/**",anth)
+    cx=b.new_context(viewport={"width":1440,"height":900});
     g=cx.new_page(); g.on("pageerror",lambda e:er.append(str(e))); g.goto(U); J=g.evaluate; w=lambda t=250:g.wait_for_timeout(t)
     W=lambda e,timeout=20000: g.wait_for_function("() => ("+e+")",timeout=timeout)
     W("gPronto",8000); J("S.criar.im=1;location.hash='video'"); w(500)
@@ -83,7 +84,7 @@ class Meta(BaseHTTPRequestHandler):
         n=int(self.headers.get("content-length") or 0); vistos.append((self.path,json.loads(self.rfile.read(n) or b"{}")))
         b=json.dumps({"id":"17900000000000001"}).encode(); self.send_response(200); self.send_header("content-type","application/json"); self.send_header("content-length",str(len(b))); self.end_headers(); self.wfile.write(b)
 ms=ThreadingHTTPServer(("127.0.0.1",META_PORTA),Meta); threading.Thread(target=ms.serve_forever,daemon=True).start()
-amb={"HOME":CASA,"PATH":os.path.dirname(shutil.which("node"))+":/usr/bin:/bin","PORTA":PORTA,"MKT_DADOS":CASA+"estudio","IG_GRAFO":META,"IG_GRAFO_IG":META,"IG_ENVIO":META}
+amb={"HOME":CASA,"PATH":os.path.dirname(shutil.which("node"))+":/usr/bin:/bin","PORTA":PORTA,"MKT_ENTRADA":ENTRADA,"MKT_DADOS":CASA+"estudio","IG_GRAFO":META,"IG_GRAFO_IG":META,"IG_ENVIO":META}
 sv=subprocess.Popen(["node",_RAIZ+"servidor.mjs"],cwd=_RAIZ,env=amb,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
 try:
     for _ in range(40):
